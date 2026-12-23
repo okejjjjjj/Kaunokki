@@ -1,5 +1,8 @@
 # Kaunokki
 
+`Kaunokki = kasvitieteellinen yleisnimi asterikasvien (Asteraceae, engl. daisy family) heimoon kuuluvan Centaurea-suvun kasveille.`
+
+
 Epävirallinen, natiivi Android-asiakassovellus (Kotlin + Jetpack Compose + Material 3) DaisyFamily-varhaiskasvatuspalvelun käyttöön suoralla REST API -tuella (`GET`/`POST`).
 
 Tämä julkinen repositorio on julkaistu sovelluksen toteutuksen, tietoturvan ja tietosuojan tarkastelua varten (source-available, ei avointa lähdekoodia — katso `LICENSE`).
