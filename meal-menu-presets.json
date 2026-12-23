@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "updated": "2026-12-22",
+  "presets": [
+    {
+      "subdomain": "outokumpu",
+      "municipalityName": "Outokumpu",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/AromieMenus/FI/Outokumpu/Outokumpu/Paivakoti/Restaurant.aspx",
+      "defaultOptionId": "2df5372c-5171-43ee-9541-e379dc129559",
+      "roundTheClockOptionId": "a918b55e-8dbd-43e6-b483-e93a727fe257"
+    }
+  ]
+}
