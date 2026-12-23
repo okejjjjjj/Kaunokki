@@ -1,0 +1,36 @@
+Kaunokki — Source-Available License (Review Only / Vain tarkastelukäyttöön)
+Copyright (c) 2026 okejjjjjj. All rights reserved / Kaikki oikeudet pidätetään.
+
+Tämä lähdekoodi on julkaistu julkisesti ainoastaan sovelluksen toiminnan,
+yksityisyydensuojan ja tietoturvan tarkastelua, vertailua sekä arviointia varten.
+
+Sallittu käyttö:
+- Lähdekoodin lukeminen, tutkiminen ja tietoturva-/koodiarviointi.
+- Paikallinen tarkastelu ja kääntäminen yksinomaan arviointi- tai auditointitarkoituksessa.
+- Havaintojen ja parannusehdotusten ilmoittaminen tekijälle.
+
+Kielletty käyttö ilman tekijän etukäteistä kirjallista lupaa:
+- Koodin tai käännetyn sovelluksen kopioiminen, jakaminen tai julkaiseminen uudelleen
+  (esimerkiksi sovelluskaupoissa tai toisessa julkisessa projektissa).
+- Johdannaisteosten luominen tai muokatun version levittäminen.
+- Kaupallinen käyttö.
+
+---
+
+English summary:
+This source code is made publicly available solely for reading, comparison,
+privacy review, and security auditing purposes. It is NOT open source software.
+
+Permitted:
+- Viewing, inspecting, and auditing the source code.
+- Local review or compilation strictly for evaluation/auditing purposes.
+- Reporting bugs, security findings, or feedback to the copyright holder.
+
+Prohibited without prior written permission from the copyright holder:
+- Copying, redistributing, or republishing the code or compiled binaries
+  (including publishing to app stores or other public repositories).
+- Creating and distributing derivative works or modified builds.
+- Commercial use.
+
+OHJELMISTO TOIMITETAAN "SELLAISENAAN" ILMAN MINKÄÄNLAISTA TAKUUTA.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
