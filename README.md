@@ -12,7 +12,7 @@ Käyttöön tarvitset DaisyFamily-käyttäjätunnuksen ja salasanan. Suomi.fi-tu
 ## Ominaisuudet (v0.8.47)
 - **Teemat:** järjestelmä / vaalea / tumma / puhdasmusta AMOLED.
 - **Hoitoaikakalenteri:** 00–24-aikajanapalkki, pyhäpäivä- ja hyvityspäivämerkinnät, puuttuvien vuorojen muistutus, monilapsituki, pikavaraus (vuoropohjat, oma aika, vapaapäivä), monipäivävaraus pitkällä painalluksella, **Merkitse vapaiksi**, **Moniviikkokopiointi** (lähde 1–4 vk sitten, toisto 1–4 vk) sekä toteuma vs. varaus -erotus päiväkortissa.
-- **Päiväkodin ruokalista (valinnainen):** tuki CGI Aromi - ja Jamix-palveluille. Näyttää päiväkortissa hoitoajan pääruoat (lounas / päivällinen) ja napauttamalla koko päivän ateriat. Ajantasainen kuntalista voidaan hakea julkisesta `meal-menu-presets.json`-tiedostosta ensimmäisen haun jälkeen kerran kuukaudessa.
+- **Päiväkodin ruokalista (valinnainen):** tuki CGI Aromi - ja Jamix-palveluille. Näyttää päiväkortissa hoitoajan pääruoat (lounas / päivällinen) ja napauttamalla koko päivän ateriat. Ajantasainen kuntalista voidaan hakea julkisesta `meal-menu-presets.json`-tiedostosta.
 - **Ilmoitukset:** haku `/api/bulletinboards?type=parent` -rajapinnasta, kuittaus/pienennys, kopiointi ja jako.
 - **Viestit:** saapuneet-lista haulla, ketjun lukija kuplamuodossa, uuden viestin lähetys, vastaaminen, ketjun/viestin kopiointi ja jako, liitetiedostojen tilapäinen avaus ja **Merkitse kaikki luetuiksi**.
 - **Lisää-keskus:** päiväkotitiedot (soitto-, sähköposti- ja karttalinkit), keskusteluajat, pedagoginen dokumentaatio (kuvien katselu, jako ja tallennus galleriaan Android 10+) sekä VASU (osion tai koko suunnitelman kopiointi/jako).
