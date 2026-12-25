@@ -81,6 +81,13 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import fi.kaunokki.v2.data.KaunokkiShareHelper
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.unit.Dp
+import fi.kaunokki.v2.ui.theme.rememberIsLandscape
+import fi.kaunokki.v2.ui.theme.TopBarMenuButton
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,22 +102,25 @@ fun MessagesScreen(
     onSendNewMessage: (recipients: List<MessageRecipient>, title: String, content: String, onSent: () -> Unit) -> Unit,
     onReplyToThread: (content: String, onSent: () -> Unit) -> Unit,
     onDeleteThread: () -> Unit,
-    onOpenBrowserMessages: (String) -> Unit
+    onOpenBrowserMessages: (String) -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
-    if (state.activeThread != null || state.threadLoading) {
+    val isLandscape = rememberIsLandscape()
+    var searchQuery by remember { mutableStateOf("") }
+    var showNewMessageSheet by remember { mutableStateOf(false) }
+
+    if (!isLandscape && (state.activeThread != null || state.threadLoading)) {
         MessageThreadView(
             state = state,
             onBack = onCloseThread,
             onOpenAttachment = onOpenAttachment,
             onReplyToThread = onReplyToThread,
             onDeleteThread = onDeleteThread,
-            onOpenInBrowser = { onOpenBrowserMessages("/messaging") }
+            onOpenInBrowser = { onOpenBrowserMessages("/messaging") },
+            onOpenSettings = onOpenSettings
         )
         return
     }
-
-    var searchQuery by remember { mutableStateOf("") }
-    var showNewMessageSheet by remember { mutableStateOf(false) }
     val filteredThreads = remember(state.messageThreads, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) state.messageThreads
@@ -121,31 +131,27 @@ fun MessagesScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .kaunokkiScreenBackdrop()
-    ) {
+    val inboxPane: @Composable (Modifier) -> Unit = { paneMod ->
+    Box(modifier = paneMod) {
         Column(modifier = Modifier.fillMaxSize()) {
             MainScreenTopBar(
-                title = "Viestit",
+                title = stringResource(R.string.nav_messages),
                 actions = {
                     if (state.stats.unreadThreads > 0 || state.messageThreads.any { it.unreadCount > 0 }) {
                         TopBarCircleButton(
                             icon = KaunokkiIcons.DoneAll,
-                            contentDescription = "Merkitse kaikki luetuiksi",
+                            contentDescription = stringResource(R.string.messages_mark_all_read),
                             onClick = onMarkAllRead
                         )
                     }
                     TopBarCircleButton(
                         icon = KaunokkiIcons.Refresh,
-                        contentDescription = "Päivitä",
+                        contentDescription = stringResource(R.string.action_refresh),
                         onClick = onRefresh
                     )
-                    TopBarCircleButton(
-                        icon = KaunokkiIcons.OpenInBrowser,
-                        contentDescription = "Avaa selaimessa",
-                        onClick = { onOpenBrowserMessages("/messaging") }
+                    TopBarMenuButton(
+                        onOpenSettings = onOpenSettings,
+                        onOpenBrowser = { onOpenBrowserMessages("/messaging") }
                     )
                 }
             )
@@ -157,13 +163,13 @@ fun MessagesScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Hae viesteistä...") },
+                placeholder = { Text(stringResource(R.string.messages_search_placeholder)) },
                 singleLine = true,
                 leadingIcon = { Icon(KaunokkiIcons.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(KaunokkiIcons.Close, contentDescription = "Tyhjennä")
+                            Icon(KaunokkiIcons.Close, contentDescription = stringResource(R.string.action_clear))
                         }
                     }
                 },
@@ -183,11 +189,11 @@ fun MessagesScreen(
                 if (filteredThreads.isEmpty() && !state.messagesLoading) {
                     EmptyStateBox(
                         message = if (searchQuery.isBlank()) {
-                            "Ei viestejä. Jos viestien haussa tuli virhe, tarkista postilaatikko verkkosivuilta selaimessa."
+                            stringResource(R.string.messages_empty)
                         } else {
-                            "Ei hakutuloksia."
+                            stringResource(R.string.messages_no_search_results)
                         },
-                        actionLabel = if (searchQuery.isBlank()) "Avaa selaimessa" else null,
+                        actionLabel = if (searchQuery.isBlank()) stringResource(R.string.action_open_in_browser) else null,
                         onAction = if (searchQuery.isBlank()) ({ onOpenBrowserMessages("/messaging") }) else null
                     )
                 } else {
@@ -216,8 +222,56 @@ fun MessagesScreen(
                 .align(Alignment.BottomEnd)
                 .padding(16.dp)
         ) {
-            Icon(KaunokkiIcons.Add, contentDescription = "Kirjoita uusi viesti")
+            Icon(KaunokkiIcons.Add, contentDescription = stringResource(R.string.messages_compose_cd))
         }
+    }
+    }
+
+    if (isLandscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .kaunokkiScreenBackdrop()
+        ) {
+            inboxPane(
+                Modifier
+                    .weight(0.40f)
+                    .fillMaxHeight()
+            )
+            VerticalDivider(
+                thickness = 0.8.dp,
+                color = LocalKaunokkiColors.current.subtleBorder
+            )
+            Box(
+                modifier = Modifier
+                    .weight(0.60f)
+                    .fillMaxHeight()
+            ) {
+                if (state.activeThread != null || state.threadLoading) {
+                    MessageThreadView(
+                        state = state,
+                        onBack = onCloseThread,
+                        onOpenAttachment = onOpenAttachment,
+                        onReplyToThread = onReplyToThread,
+                        onDeleteThread = onDeleteThread,
+                        onOpenInBrowser = { onOpenBrowserMessages("/messaging") },
+                        maxBubbleWidth = 460.dp,
+                        onOpenSettings = onOpenSettings
+                    )
+                } else {
+                    EmptyStateBox(
+                        title = stringResource(R.string.messages_select_thread_title),
+                        message = stringResource(R.string.messages_select_thread_hint)
+                    )
+                }
+            }
+        }
+    } else {
+        inboxPane(
+            Modifier
+                .fillMaxSize()
+                .kaunokkiScreenBackdrop()
+        )
     }
 
     if (showNewMessageSheet) {
@@ -281,13 +335,13 @@ private fun NewMessageComposeSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Uusi viesti",
+                    text = stringResource(R.string.messages_new_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 if (selectedRecipients.isNotEmpty()) {
                     Text(
-                        text = "Valittu: ${selectedRecipients.size}",
+                        text = stringResource(R.string.messages_selected_count, selectedRecipients.size),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -304,7 +358,7 @@ private fun NewMessageComposeSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Vastaanottajat",
+                    text = stringResource(R.string.messages_recipients_label),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -315,13 +369,13 @@ private fun NewMessageComposeSheet(
                     OutlinedTextField(
                         value = recipientFilter,
                         onValueChange = { recipientFilter = it },
-                        placeholder = { Text("Suodata vastaanottajia...") },
+                        placeholder = { Text(stringResource(R.string.messages_filter_recipients_placeholder)) },
                         singleLine = true,
                         leadingIcon = { Icon(KaunokkiIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (recipientFilter.isNotEmpty()) {
                                 IconButton(onClick = { recipientFilter = "" }) {
-                                    Icon(KaunokkiIcons.Close, contentDescription = "Tyhjennä", modifier = Modifier.size(16.dp))
+                                    Icon(KaunokkiIcons.Close, contentDescription = stringResource(R.string.action_clear), modifier = Modifier.size(16.dp))
                                 }
                             }
                         },
@@ -335,7 +389,7 @@ private fun NewMessageComposeSheet(
                 } else if (recipientGroups.isEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Vastaanottajalistaa ei saatu ladattua. Yritä uudelleen tai tarkista verkkosivut selaimessa.",
+                            text = stringResource(R.string.messages_recipients_load_error),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -345,7 +399,7 @@ private fun NewMessageComposeSheet(
                         ) {
                             Icon(KaunokkiIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Yritä uudelleen", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.action_retry), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 } else {
@@ -394,7 +448,7 @@ private fun NewMessageComposeSheet(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { if (it.length <= 150) title = it },
-                    label = { Text("Otsikko") },
+                    label = { Text(stringResource(R.string.messages_subject_label)) },
                     singleLine = true,
                     enabled = !isSending,
                     shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
@@ -404,7 +458,7 @@ private fun NewMessageComposeSheet(
                 OutlinedTextField(
                     value = content,
                     onValueChange = { if (it.length <= 5000) content = it },
-                    label = { Text("Viesti") },
+                    label = { Text(stringResource(R.string.messages_body_label)) },
                     enabled = !isSending,
                     minLines = 5,
                     maxLines = 10,
@@ -421,9 +475,9 @@ private fun NewMessageComposeSheet(
 
             val missingHint = when {
                 isSending -> null
-                selectedRecipients.isEmpty() -> "Valitse vähintään yksi vastaanottaja."
-                title.trim().isEmpty() -> "Syötä viestin otsikko."
-                content.trim().isEmpty() -> "Kirjoita viestin sisältö."
+                selectedRecipients.isEmpty() -> stringResource(R.string.messages_validation_recipient)
+                title.trim().isEmpty() -> stringResource(R.string.messages_validation_subject)
+                content.trim().isEmpty() -> stringResource(R.string.messages_validation_body)
                 else -> null
             }
             if (missingHint != null) {
@@ -438,7 +492,7 @@ private fun NewMessageComposeSheet(
             Spacer(Modifier.height(10.dp))
             KaunokkiSheetActions(
                 onCancel = onDismiss,
-                confirmLabel = if (isSending) "Lähetetään..." else "Lähetä viesti",
+                confirmLabel = if (isSending) stringResource(R.string.messages_sending) else stringResource(R.string.messages_send_action),
                 confirmEnabled = canSend,
                 onConfirm = {
                     if (canSend) {
@@ -479,7 +533,7 @@ private fun MessageThreadCard(
                     )
                     val meta = listOfNotNull(
                         thread.senderName.takeIf { it.isNotBlank() },
-                        if (thread.messageCount > 1) "${thread.messageCount} viestiä" else null
+                        if (thread.messageCount > 1) pluralStringResource(R.plurals.messages_count, thread.messageCount, thread.messageCount) else null
                     ).joinToString(" · ")
                     if (meta.isNotBlank()) {
                         Text(
@@ -578,7 +632,7 @@ private fun MessageThreadCard(
                 ) {
                     if (thread.messageCount > 1) {
                         KaunokkiBadge(
-                            text = "${thread.messageCount} viestiä",
+                            text = pluralStringResource(R.plurals.messages_count, thread.messageCount, thread.messageCount),
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Normal,
@@ -617,7 +671,9 @@ private fun MessageThreadView(
     onOpenAttachment: (MessageAttachment) -> Unit,
     onReplyToThread: (content: String, onSent: () -> Unit) -> Unit,
     onDeleteThread: () -> Unit,
-    onOpenInBrowser: () -> Unit
+    onOpenInBrowser: () -> Unit,
+    maxBubbleWidth: Dp = 330.dp,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val detail = state.activeThread
@@ -630,19 +686,21 @@ private fun MessageThreadView(
             .kaunokkiScreenBackdrop()
             .imePadding()
     ) {
+        val defaultThreadTitle = stringResource(R.string.messages_thread_default_title)
         SubScreenTopBar(
-            title = state.activeThreadTitle.ifBlank { "Viestiketju" },
+            title = state.activeThreadTitle.ifBlank { defaultThreadTitle },
             subtitle = detail?.participants?.takeIf { it.isNotEmpty() }?.joinToString(", "),
             onBack = onBack,
             onOpenBrowser = onOpenInBrowser,
+            onOpenSettings = onOpenSettings,
             trailingAction = if (detail != null) {
                 {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TopBarCircleButton(
                             icon = KaunokkiIcons.Share,
-                            contentDescription = "Jaa viestiketju",
+                            contentDescription = stringResource(R.string.messages_share_thread_cd),
                             onClick = {
-                                val title = state.activeThreadTitle.ifBlank { "Viestiketju" }
+                                val title = state.activeThreadTitle.ifBlank { defaultThreadTitle }
                                 val body = buildString {
                                     append(title)
                                     if (detail.participants.isNotEmpty()) {
@@ -659,13 +717,13 @@ private fun MessageThreadView(
                                     }
                                 }
                                 if (!KaunokkiShareHelper.shareText(context, title, body)) {
-                                    Toast.makeText(context, "Jakovalikkoa ei saatu avattua", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.toast_share_menu_failed), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         )
                         TopBarCircleButton(
                             icon = KaunokkiIcons.Delete,
-                            contentDescription = "Poista ketju",
+                            contentDescription = stringResource(R.string.messages_delete_thread_cd),
                             onClick = { confirmDelete = true }
                         )
                     }
@@ -691,7 +749,7 @@ private fun MessageThreadView(
                 modifier = Modifier.weight(1f)
             ) {
                 itemsIndexed(detail.messages, key = { idx, m -> "${idx}_${m.id}" }) { _, msg ->
-                    MessageBubble(msg = msg, onOpenAttachment = onOpenAttachment)
+                    MessageBubble(msg = msg, onOpenAttachment = onOpenAttachment, maxBubbleWidth = maxBubbleWidth)
                 }
             }
 
@@ -711,7 +769,7 @@ private fun MessageThreadView(
                     ) {
                         if (detail.massThread) {
                             Text(
-                                text = "Tiedoteviesti: vastaus aloittaa uuden yksityisen ketjun lähettäjän kanssa.",
+                                text = stringResource(R.string.messages_mass_thread_hint),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -725,7 +783,7 @@ private fun MessageThreadView(
                             OutlinedTextField(
                                 value = replyText,
                                 onValueChange = { if (it.length <= 5000) replyText = it },
-                                placeholder = { Text("Kirjoita vastaus...") },
+                                placeholder = { Text(stringResource(R.string.messages_reply_placeholder)) },
                                 enabled = !state.messageSending,
                                 maxLines = 4,
                                 shape = RoundedCornerShape(KaunokkiDimens.CardRadiusCompact),
@@ -754,7 +812,7 @@ private fun MessageThreadView(
                                     } else {
                                         Icon(
                                             imageVector = KaunokkiIcons.Send,
-                                            contentDescription = "Lähetä vastaus",
+                                            contentDescription = stringResource(R.string.messages_send_reply_cd),
                                             tint = if (canSendReply) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -769,10 +827,11 @@ private fun MessageThreadView(
     }
 
     if (confirmDelete && detail != null) {
+        val threadTitleForDelete = state.activeThreadTitle.ifBlank { stringResource(R.string.messages_thread_default_title) }
         KaunokkiConfirmDialog(
-            title = "Poista viestiketju?",
-            text = "Poistetaanko viestiketju \"${state.activeThreadTitle.ifBlank { "Viestiketju" }}\"?",
-            confirmLabel = "Poista",
+            title = stringResource(R.string.messages_delete_dialog_title),
+            text = stringResource(R.string.messages_delete_dialog_text, threadTitleForDelete),
+            confirmLabel = stringResource(R.string.action_delete),
             onConfirm = {
                 confirmDelete = false
                 onDeleteThread()
@@ -785,7 +844,8 @@ private fun MessageThreadView(
 @Composable
 private fun MessageBubble(
     msg: MessageItem,
-    onOpenAttachment: (MessageAttachment) -> Unit
+    onOpenAttachment: (MessageAttachment) -> Unit,
+    maxBubbleWidth: Dp = 330.dp
 ) {
     val kk = LocalKaunokkiColors.current
     val context = LocalContext.current
@@ -800,7 +860,7 @@ private fun MessageBubble(
             color = bg,
             shape = RoundedCornerShape(KaunokkiDimens.CardRadius),
             border = if (msg.isOutgoing) BorderStroke(1.dp, kk.subtleBorder) else null,
-            modifier = Modifier.widthIn(max = 330.dp)
+            modifier = Modifier.widthIn(max = maxBubbleWidth)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 if (msg.senderName.isNotBlank()) {
@@ -858,13 +918,13 @@ private fun MessageBubble(
                     ) {
                         Icon(
                             imageVector = KaunokkiIcons.ContentCopy,
-                            contentDescription = "Kopioi viesti",
+                            contentDescription = stringResource(R.string.messages_copy_message_cd),
                             tint = fg.copy(alpha = 0.72f),
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .clickable {
-                                    if (KaunokkiShareHelper.copyToClipboard(context, "Viesti", msgShareText)) {
-                                        Toast.makeText(context, "Viesti kopioitu", Toast.LENGTH_SHORT).show()
+                                    if (KaunokkiShareHelper.copyToClipboard(context, context.getString(R.string.messages_body_label), msgShareText)) {
+                                        Toast.makeText(context, context.getString(R.string.messages_copied_toast), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                                 .padding(5.dp)
@@ -872,14 +932,14 @@ private fun MessageBubble(
                         )
                         Icon(
                             imageVector = KaunokkiIcons.Share,
-                            contentDescription = "Jaa viesti",
+                            contentDescription = stringResource(R.string.messages_share_message_cd),
                             tint = fg.copy(alpha = 0.72f),
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .clickable {
                                     KaunokkiShareHelper.shareText(
                                         context,
-                                        msg.senderName.ifBlank { "Viesti" },
+                                        msg.senderName.ifBlank { context.getString(R.string.messages_body_label) },
                                         msgShareText
                                     )
                                 }

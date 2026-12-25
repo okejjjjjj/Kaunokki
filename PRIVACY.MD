@@ -1,6 +1,6 @@
 # Kaunokki – Tietosuojaseloste
 
-Päivitetty: 23.12.2026
+Päivitetty: 25.12.2026
 
 ## 1. Yleistä
 
@@ -22,20 +22,20 @@ Sovellus käsittelee käyttöistunnon aikana tietoja, joihin käyttäjän omalla
 ## 3. Tietojen tallennus ja suojaus laitteella
 
 * **Salatut kirjautumistiedot:** Käyttäjätunnus, salasana ja istuntotunnus tallennetaan sovelluksen yksityisiin asetuksiin (`kaunokki2_prefs`) **Android Keystore AES-256-GCM** -salauksella.
-* **Salattu offline-välimuisti:** Kalenteritiedot, viestilistan otsikot ja esikatselut, ilmoitustaulun tiedotteet, päiväkotitiedot, ruokalistavälimuisti sekä julkinen kuntalista, ilmoitustilastot sekä mahdollisesti epäonnistuneen varauksen uudelleenyritysjono tallennetaan sovelluksen yksityishakemistoon (`filesDir/kaunokki2_cache/*.enc`) **Android Keystore AES-256-GCM** -salauksella. Jos salaus epäonnistuu, tietoja ei kirjoiteta levylle salaamattomina.
+* **Salattu offline-välimuisti:** Kalenteritiedot, viestilistan otsikot ja esikatselut, ilmoitustaulun tiedotteet, päiväkotitiedot, ilmoitustilastot, ruokalistavälimuisti, julkinen kuntalista sekä mahdollisesti epäonnistuneen varauksen uudelleenyritysjono tallennetaan sovelluksen yksityishakemistoon (`filesDir/kaunokki2_cache/*.enc`) **Android Keystore AES-256-GCM** -salauksella. Jos salaus epäonnistuu, tietoja ei kirjoiteta levylle salaamattomina.
 * **Vain keskusmuistissa (RAM):** Allergiatiedot, huoltajien ja varahakijoiden yhteystiedot, täydet viestiketjut, VASU-tekstit, lupakysymykset, keskusteluajat, kasvunkansion kuvat (`LruCache`) sekä HTTP-istuntoevästeet (`KaunokkiCookieJar`) pidetään vain laitteen keskusmuistissa, eikä niitä tallenneta pysyvästi levylle.
 * **Kasvunkansion kuvat:** Kun käyttäjä itse valitsee *Tallenna galleriaan*, kuva tallennetaan laitteen kansioon *Kuvat/Kaunokki* (`MediaStore`, Android 10+). *Jaa kuva* jakaa kuvan kertaluonteisesti `FileProvider`-väliaikaishakemistosta (`cacheDir/shared_files/`).
 * **Tekstin kopiointi, jako ja ulkoiset linkit:** Kun käyttäjä painaa *Kopioi* tai *Jaa* (ilmoitukset, viestit, VASU) taikka napauttaa puhelinnumeroa, sähköpostia tai osoitetta, valittu tieto välitetään käyttäjän pyynnöstä leikepöydälle tai laitteen toiseen sovellukseen (esim. jakovalikko, puhelin-, sähköposti- tai karttasovellus).
 
 * **Liitetiedostot:** Viestien liitteitä **ei tallenneta automaattisesti** laitteen julkiseen *Lataukset*-kansioon. Kun käyttäjä avaa liitteen, tiedosto puretaan tilapäisesti sovelluksen yksityiseen välimuistiin (`cacheDir/shared_files/`) ja jaetaan käyttäjän valitsemalle katselusovellukselle kertaluonteisella `FileProvider`-lukuoikeudella. Tilapäiset liitetiedostot siivotaan automaattisesti (yli 1 tunnin ikäiset tiedostot poistetaan uuden liitteen avauksessa sekä kaikki tilapäiset tiedostot poistetaan uloskirjautumisen ja tietojen tyhjennyksen yhteydessä). Jos käyttäjä haluaa tallentaa liitteen pysyvästi, hän tekee sen itse katselusovelluksen tai jakovalikon kautta.
 * **Varmuuskopiointi estetty:** Sovelluksessa on asetettu `android:allowBackup="false"`, joten Androidin automaattinen pilvivarmuuskopiointi ei siirrä sovelluksen tiedostoja tai asetuksia pois laitteelta.
-* **Salaamattomat perusasetukset:** Sovelluksen käyttöasetukset (teema, valitun kunnan nimi ja osoite, vuoropohjat, ilmoitusasetukset, lukituskellonaika, ilmoituslaskurit sekä valinnaisen ruokalistaominaisuuden asetukset ja päivitysajankohta) sekä käyttäjän tunniste (`person_id`) ja valitun lapsen tunniste (`selected_child_id`) tallennetaan sovelluksen yksityiseen `SharedPreferences`-tiedostoon. `person_id` ja `selected_child_id` poistetaan uloskirjautuessa.
+* **Salaamattomat perusasetukset:** Sovelluksen käyttöasetukset (teema, valitun kunnan nimi ja osoite, vuoropohjat, ilmoitusasetukset, lukituskellonaika, ilmoituslaskurit, taustahaun virhe- ja tauotustila sekä valinnaisen ruokalistaominaisuuden asetukset ja päivitysajankohta) sekä käyttäjän tunniste (`person_id`) ja valitun lapsen tunniste (`selected_child_id`) tallennetaan sovelluksen yksityiseen `SharedPreferences`-tiedostoon. `person_id`, `selected_child_id` ja taustahaun virhetila poistetaan uloskirjautuessa.
 
 
 ## 4. Verkkoliikenne ja kolmannet osapuolet
 
 * Sovellus lähettää verkkopyyntöjä HTTPS-yhteydellä ainoastaan käyttäjän valitseman kunnan tai toimijan DaisyFamily-palvelimelle (sekä mahdollisiin DaisyFamilyn palauttamiin kuvien latausosoitteisiin).
-* Jos käyttäjä ottaa asetuksista käyttöön vapaaehtoisen ruokalistaominaisuuden, sovellus tekee anonyymin julkisen HTTPS-hakupyynnön kunnan ruokalistapalveluun (esim. CGI Aromi tai Jamix) tai käyttäjän itse antamaan osoitteeseen ilman käyttäjä- tai lapsitietoja. Lisäksi sovellus voi tarkistaa sovelluksen julkisen kuntalistatiedoston (`meal-menu-presets.json`, esim. GitHub) ensimmäisen haun jälkeen kerran kuukaudessa tai käyttäjän pyynnöstä; pyyntö on täysin anonyymi eikä sisällä käyttäjän, lapsen tai kunnan tunnistetta.
+* Jos käyttäjä ottaa asetuksista käyttöön vapaaehtoisen ruokalistaominaisuuden, sovellus tekee anonyymin julkisen HTTPS-hakupyynnön kunnan ruokalistapalveluun (esim. CGI Aromi tai Jamix) tai käyttäjän itse antamaan osoitteeseen ilman käyttäjä- tai lapsitietoja. Lisäksi sovellus voi tarkistaa sovelluksen julkisen kuntalistatiedoston (`meal-menu-presets.json`, esim. GitHub) vain tarvittaessa (jos kunnan ruokalistaa ei vielä löydy tai haku epäonnistuu) tai käyttäjän pyynnöstä; pyyntö on täysin anonyymi eikä sisällä käyttäjän, lapsen tai kunnan tunnistetta.
 * Sovellus **ei sisällä** analytiikka-, mainos-, seuranta- tai kaatumisraportointikirjastoja eikä jaa tietoja kolmansille osapuolille.
 * Kun käyttäjä avaa toiminnon puhelimen ulkoisessa selaimessa (esimerkiksi salasanan vaihto, lupien muokkaus tai keskusteluajan varaus), tiedonkäsittely tapahtuu käyttäjän selaimessa kyseisen kunnan DaisyFamily-palvelun tietosuojakäytäntöjen mukaisesti.
 
@@ -51,7 +51,7 @@ Sovelluksella **ei ole** pääsyä laitteen sijaintiin, kameraan, mikrofoniin, y
 
 ## 6. Tietojen poistaminen ja käyttäjän oikeudet
 
-* **Uloskirjautuminen:** *Lisää → Asetukset → Kirjaudu ulos* poistaa salasanan, istuntotunnuksen, evästeet, kuvavälimuistin, salatun offline-välimuistin ja tilapäiset liitteet sekä peruuttaa taustamuistutukset.
-* **Kaikkien tietojen tyhjennys:** *Lisää → Asetukset → Tyhjennä kaikki sovelluksen tiedot* poistaa pysyvästi kaikki sovelluksen tallentamat tunnukset, asetukset, vuoropohjat, salatun välimuistin, tilapäiset liitteet, evästeet ja taustatyöt laitteelta.
+* **Uloskirjautuminen:** *⋮-valikko → Asetukset → Kirjaudu ulos* poistaa salasanan, istuntotunnuksen, evästeet, kuvavälimuistin, käyttäjäkohtaisen salatun offline-välimuistin ja tilapäiset liitteet sekä peruuttaa taustamuistutukset (julkinen, käyttäjätön kuntalistavälimuisti poistetaan kaikkien tietojen tyhjennyksessä).
+* **Kaikkien tietojen tyhjennys:** *⋮-valikko → Asetukset → Tyhjennä kaikki sovelluksen tiedot* poistaa pysyvästi kaikki sovelluksen tallentamat tunnukset, asetukset, vuoropohjat, salatun välimuistin, tilapäiset liitteet, evästeet ja taustatyöt laitteelta.
 * **Sovelluksen poisto:** Sovelluksen poistaminen Android-laitteesta poistaa kaikki sovelluksen yksityishakemiston tiedot ja siihen liittyvän Android Keystore -salausavaimen.
 * **Rekisteröidyn oikeudet:** Virallisten varhaiskasvatustietojen tarkastus-, oikaisu- ja poistopyynnöt osoitetaan käyttäjän oman kunnan tai päivähoitopalvelun tarjoajan tietosuojavastaavalle.

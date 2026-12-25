@@ -71,6 +71,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import fi.kaunokki.v2.data.KaunokkiShareHelper
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import fi.kaunokki.v2.ui.theme.rememberIsLandscape
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +88,8 @@ internal fun GrowthFolderSubScreen(
     onCycleChild: () -> Unit,
     onSortChange: (String) -> Unit,
     onOpenFolder: (GrowthFolderItem) -> Unit,
-    onOpenBrowser: () -> Unit
+    onOpenBrowser: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -89,13 +97,14 @@ internal fun GrowthFolderSubScreen(
             .kaunokkiScreenBackdrop()
     ) {
         SubScreenTopBar(
-            title = state.activeFolder?.name ?: "Pedagoginen dokumentaatio",
+            title = state.activeFolder?.name ?: stringResource(R.string.hub_growth_title),
             onBack = onBack,
             onRefresh = {
                 val curFolder = state.activeFolder
                 if (curFolder != null) onOpenFolder(curFolder) else onSortChange(state.growthSorting)
             },
             onOpenBrowser = onOpenBrowser,
+            onOpenSettings = onOpenSettings,
             showChildSwitcher = state.showChildSwitcher && state.activeFolder == null,
             children = state.children,
             selectedChildId = state.selectedChildId,
@@ -115,6 +124,7 @@ internal fun GrowthFolderSubScreen(
             )
         }
 
+        val isLandscape = rememberIsLandscape()
         var fullscreenImage by remember { mutableStateOf<GrowthImageItem?>(null) }
 
         val currentFolder = state.activeFolder
@@ -128,40 +138,45 @@ internal fun GrowthFolderSubScreen(
             ) {
                 if (state.folderImages.isEmpty() && !state.folderImagesLoading) {
                     EmptyStateBox(
-                        message = "Kansiossa ei ole kuvia tai latauksessa tuli virhe. Tarkista tilanne verkkosivuilta selaimessa.",
-                        actionLabel = "Avaa selaimessa",
+                        message = stringResource(R.string.growth_folder_empty),
+                        actionLabel = stringResource(R.string.action_open_in_browser),
                         onAction = onOpenBrowser
                     )
                 } else {
-                    LazyColumn(
+                    val renderImageCard: @Composable (GrowthImageItem) -> Unit = { img ->
+                        KaunokkiCard(borderWidth = 1.dp) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                val bmp = rememberKaunokkiImage(base64 = img.base64, url = img.imageUrl)
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = img.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(if (isLandscape) 175.dp else 220.dp)
+                                            .clickable { fullscreenImage = img }
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                if (img.title.isNotBlank()) {
+                                    Text(img.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                }
+                                if (img.description.isNotBlank()) {
+                                    Text(img.description, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    LazyVerticalGrid(
+                        columns = if (isLandscape) GridCells.Adaptive(minSize = 260.dp) else GridCells.Fixed(1),
                         contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 12.dp, bottom = KaunokkiDimens.ListBottomPadding),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(state.folderImages, key = { idx, img -> "${idx}_${img.id}" }) { _, img ->
-                            KaunokkiCard(borderWidth = 1.dp) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    val bmp = rememberKaunokkiImage(base64 = img.base64, url = img.imageUrl)
-                                    if (bmp != null) {
-                                        Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = img.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(220.dp)
-                                                .clickable { fullscreenImage = img }
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                    }
-                                    if (img.title.isNotBlank()) {
-                                        Text(img.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    }
-                                    if (img.description.isNotBlank()) {
-                                        Text(img.description, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
+                            renderImageCard(img)
                         }
                     }
                 }
@@ -185,14 +200,14 @@ internal fun GrowthFolderSubScreen(
             FilterChip(
                 selected = isNew,
                 onClick = { onSortChange("NEW") },
-                label = { Text("Uusin") },
+                label = { Text(stringResource(R.string.growth_sort_newest)) },
                 colors = kaunokkiFilterChipColors(),
                 border = kaunokkiFilterChipBorder(isNew)
             )
             FilterChip(
                 selected = !isNew,
                 onClick = { onSortChange("OLD") },
-                label = { Text("Vanhin") },
+                label = { Text(stringResource(R.string.growth_sort_oldest)) },
                 colors = kaunokkiFilterChipColors(),
                 border = kaunokkiFilterChipBorder(!isNew)
             )
@@ -207,70 +222,75 @@ internal fun GrowthFolderSubScreen(
         ) {
             if (state.growthFolders.isEmpty() && !state.growthLoading) {
                 EmptyStateBox(
-                    message = "Kasvunkansion kansioita ei saatu ladattua. Tarkista tilanne verkkosivuilta selaimessa.",
-                    actionLabel = "Avaa selaimessa",
+                    message = stringResource(R.string.growth_folders_empty),
+                    actionLabel = stringResource(R.string.action_open_in_browser),
                     onAction = onOpenBrowser
                 )
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 12.dp, bottom = KaunokkiDimens.ListBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-            itemsIndexed(state.growthFolders, key = { idx, f -> "${idx}_${f.id}" }) { _, folder ->
-                KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp, onClick = { onOpenFolder(folder) }) {
-                    val bmp = rememberKaunokkiImage(base64 = folder.thumbnailBase64, url = folder.thumbnailUrl)
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = folder.name,
-                            contentScale = ContentScale.Crop,
+                val renderFolderCard: @Composable (GrowthFolderItem) -> Unit = { folder ->
+                    KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp, onClick = { onOpenFolder(folder) }) {
+                        val bmp = rememberKaunokkiImage(base64 = folder.thumbnailBase64, url = folder.thumbnailUrl)
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = folder.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(if (isLandscape) 120.dp else 140.dp)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(if (isLandscape) 96.dp else 110.dp)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    KaunokkiIcons.Folder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = LocalKaunokkiColors.current.subtleBorder)
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(140.dp)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(110.dp)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
-                            contentAlignment = Alignment.Center
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                KaunokkiIcons.Folder,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(48.dp)
+                            Text(
+                                text = folder.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = TimeFormatHelper.formatIsoToFiDate(folder.saved),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    HorizontalDivider(color = LocalKaunokkiColors.current.subtleBorder)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = folder.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = TimeFormatHelper.formatIsoToFiDate(folder.saved),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                }
+                LazyVerticalGrid(
+                    columns = if (isLandscape) GridCells.Adaptive(minSize = 250.dp) else GridCells.Fixed(1),
+                    contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 12.dp, bottom = KaunokkiDimens.ListBottomPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    itemsIndexed(state.growthFolders, key = { idx, f -> "${idx}_${f.id}" }) { _, folder ->
+                        renderFolderCard(folder)
                     }
                 }
-            }
-        }
             }
         }
     }
@@ -349,7 +369,7 @@ private fun FullscreenGrowthImageDialog(
                 if (bmp != null) {
                     TopBarCircleButton(
                         icon = KaunokkiIcons.Download,
-                        contentDescription = "Tallenna galleriaan",
+                        contentDescription = stringResource(R.string.growth_save_gallery_cd),
                         onClick = {
                             if (actionBusy) return@TopBarCircleButton
                             actionBusy = true
@@ -360,14 +380,14 @@ private fun FullscreenGrowthImageDialog(
                                     image.title.ifBlank { "kasvunkansio_${image.id}" }
                                 )
                                 actionBusy = false
-                                val msg = res.getOrElse { it.message ?: "Tallennus epäonnistui." }
+                                val msg = res.getOrElse { it.message ?: context.getString(R.string.growth_save_failed) }
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
                     TopBarCircleButton(
                         icon = KaunokkiIcons.Share,
-                        contentDescription = "Jaa kuva",
+                        contentDescription = stringResource(R.string.growth_share_image_cd),
                         onClick = {
                             if (actionBusy) return@TopBarCircleButton
                             actionBusy = true
@@ -379,7 +399,7 @@ private fun FullscreenGrowthImageDialog(
                                 )
                                 actionBusy = false
                                 res.onFailure {
-                                    Toast.makeText(context, it.message ?: "Kuvan jako epäonnistui.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, it.message ?: context.getString(R.string.growth_share_failed), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
@@ -387,7 +407,7 @@ private fun FullscreenGrowthImageDialog(
                 }
                 TopBarCircleButton(
                     icon = KaunokkiIcons.Close,
-                    contentDescription = "Sulje",
+                    contentDescription = stringResource(R.string.action_close),
                     onClick = onDismiss
                 )
             }
@@ -420,7 +440,8 @@ internal fun VasuSubScreen(
     onRefresh: () -> Unit,
     onSelectChild: (String) -> Unit,
     onCycleChild: () -> Unit,
-    onOpenBrowser: () -> Unit
+    onOpenBrowser: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val plan = state.combinedPlan
     val context = LocalContext.current
@@ -430,11 +451,13 @@ internal fun VasuSubScreen(
             .fillMaxSize()
             .kaunokkiScreenBackdrop()
     ) {
+        val vasuTitle = stringResource(R.string.hub_vasu_title)
         SubScreenTopBar(
-            title = "Varhaiskasvatussuunnitelma",
+            title = vasuTitle,
             onBack = onBack,
             onRefresh = onRefresh,
             onOpenBrowser = onOpenBrowser,
+            onOpenSettings = onOpenSettings,
             showChildSwitcher = state.showChildSwitcher,
             children = state.children,
             selectedChildId = state.selectedChildId,
@@ -444,21 +467,22 @@ internal fun VasuSubScreen(
                 {
                     TopBarCircleButton(
                         icon = KaunokkiIcons.Share,
-                        contentDescription = "Jaa VASU",
+                        contentDescription = stringResource(R.string.vasu_share_cd),
                         onClick = {
                             val vasuText = buildString {
                                 val childLabel = plan.childName.ifBlank { state.activeChild?.name.orEmpty() }
-                                append("Varhaiskasvatussuunnitelma")
+                                append(vasuTitle)
                                 if (childLabel.isNotBlank()) append(" – ").append(childLabel)
                                 val place = listOf(plan.centreName, plan.groupName).filter { it.isNotBlank() }.joinToString(" · ")
                                 if (place.isNotBlank()) append("\n").append(place)
-                                if (plan.childBirthDate.isNotBlank()) append("\nSyntymäaika: ").append(plan.childBirthDate)
-                                if (plan.guardians.isNotEmpty()) append("\nHuoltajat: ").append(plan.guardians.joinToString(", "))
-                                if (plan.teachers.isNotEmpty()) append("\nOpettaja: ").append(plan.teachers.joinToString(", "))
-                                if (plan.groupValues.isNotBlank()) append("\n\nRyhmän arvot:\n").append(plan.groupValues)
-                                if (plan.groupObjectives.isNotBlank()) append("\n\nRyhmän tavoitteet:\n").append(plan.groupObjectives)
+                                if (plan.childBirthDate.isNotBlank()) append("\n").append(context.getString(R.string.vasu_birth_date, plan.childBirthDate))
+                                if (plan.guardians.isNotEmpty()) append("\n").append(context.getString(R.string.vasu_guardians, plan.guardians.joinToString(", ")))
+                                if (plan.teachers.isNotEmpty()) append("\n").append(context.getString(R.string.vasu_teachers, plan.teachers.joinToString(", ")))
+                                if (plan.groupValues.isNotBlank()) append("\n\n").append(context.getString(R.string.vasu_group_values_header)).append("\n").append(plan.groupValues)
+                                if (plan.groupObjectives.isNotBlank()) append("\n\n").append(context.getString(R.string.vasu_group_objectives_header)).append("\n").append(plan.groupObjectives)
+                                val defaultAreaTitle = context.getString(R.string.vasu_area_default_title)
                                 plan.learningAreas.filter { it.text.isNotBlank() }.forEach { area ->
-                                    append("\n\n").append(area.title.ifBlank { "Osa-alue" }).append("\n").append(area.text)
+                                    append("\n\n").append(area.title.ifBlank { defaultAreaTitle }).append("\n").append(area.text)
                                 }
                                 plan.discussionObjectives.filter { it.text.isNotBlank() }.forEach { blk ->
                                     append("\n\n").append(blk.title).append("\n").append(blk.text)
@@ -467,8 +491,8 @@ internal fun VasuSubScreen(
                                     append("\n\n").append(blk.title).append("\n").append(blk.text)
                                 }
                             }
-                            if (!KaunokkiShareHelper.shareText(context, "Varhaiskasvatussuunnitelma", vasuText)) {
-                                Toast.makeText(context, "Jakovalikkoa ei saatu avattua", Toast.LENGTH_SHORT).show()
+                            if (!KaunokkiShareHelper.shareText(context, vasuTitle, vasuText)) {
+                                Toast.makeText(context, context.getString(R.string.toast_share_menu_failed), Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -490,12 +514,14 @@ internal fun VasuSubScreen(
             onRefresh = onRefresh,
             modifier = Modifier
                 .weight(1f)
+                .widthIn(max = 760.dp)
                 .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
         ) {
             if (plan == null && !state.planLoading) {
             EmptyStateBox(
-                message = "Suunnitelmaa ei voitu ladata. Tarkista tiedot verkkosivuilta selaimessa.",
-                actionLabel = "Avaa selaimessa",
+                message = stringResource(R.string.vasu_empty_message),
+                actionLabel = stringResource(R.string.action_open_in_browser),
                 onAction = onOpenBrowser
             )
         } else if (plan != null) {
@@ -519,15 +545,15 @@ internal fun VasuSubScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (plan.childBirthDate.isNotBlank()) {
-                                Text("Syntymäaika: ${plan.childBirthDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.vasu_birth_date, plan.childBirthDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (plan.guardians.isNotEmpty()) {
                                 Spacer(Modifier.height(4.dp))
-                                Text("Huoltajat: ${plan.guardians.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.vasu_guardians, plan.guardians.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
                             }
                             if (plan.teachers.isNotEmpty()) {
                                 Spacer(Modifier.height(2.dp))
-                                Text("Opettaja: ${plan.teachers.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.vasu_teachers, plan.teachers.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
                             }
                             if (plan.otherPersonnel.isNotBlank()) {
                                 Text(plan.otherPersonnel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -538,12 +564,14 @@ internal fun VasuSubScreen(
 
                 if (plan.groupValues.isNotBlank() || plan.groupObjectives.isNotBlank()) {
                     item(key = "vasu_group") {
+                        val valuesHeader = stringResource(R.string.vasu_values_header)
+                        val objectivesHeader = stringResource(R.string.vasu_objectives_header)
                         ExpandablePlanCard(
-                            title = "Ryhmän varhaiskasvatussuunnitelma",
+                            title = stringResource(R.string.vasu_group_plan_title),
                             subtitle = null,
                             body = listOfNotNull(
-                                plan.groupValues.takeIf { it.isNotBlank() }?.let { "Arvot:\n$it" },
-                                plan.groupObjectives.takeIf { it.isNotBlank() }?.let { "Tavoitteet:\n$it" }
+                                plan.groupValues.takeIf { it.isNotBlank() }?.let { "$valuesHeader\n$it" },
+                                plan.groupObjectives.takeIf { it.isNotBlank() }?.let { "$objectivesHeader\n$it" }
                             ).joinToString("\n\n")
                         )
                     }
@@ -562,9 +590,9 @@ internal fun VasuSubScreen(
                     }
                     itemsIndexed(plan.learningAreas, key = { i, a -> "la_${i}_${a.title}" }) { _, area ->
                         ExpandablePlanCard(
-                            title = area.title.ifBlank { "Osa-alue" },
+                            title = area.title.ifBlank { stringResource(R.string.vasu_area_default_title) },
                             subtitle = area.subtitle.takeIf { it.isNotBlank() },
-                            body = area.text.ifBlank { "Ei vielä merkintöjä." },
+                            body = area.text.ifBlank { stringResource(R.string.vasu_no_entries) },
                             initiallyExpanded = area.text.isNotBlank()
                         )
                     }
@@ -608,7 +636,7 @@ internal fun VasuSubScreen(
                     ) {
                         Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Muokkaa tai täytä havaintoja selaimessa")
+                        Text(stringResource(R.string.vasu_edit_in_browser))
                     }
                 }
             }
@@ -637,7 +665,7 @@ private fun ExpandablePlanCard(
                     }
                 }
                 Text(
-                    text = if (expanded) "Piilota" else "Näytä",
+                    text = if (expanded) stringResource(R.string.action_hide) else stringResource(R.string.action_show),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
@@ -655,19 +683,19 @@ private fun ExpandablePlanCard(
                 ) {
                     TextButton(onClick = {
                         if (KaunokkiShareHelper.copyToClipboard(context, title, "$title\n\n$body")) {
-                            Toast.makeText(context, "Osio kopioitu", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.vasu_section_copied), Toast.LENGTH_SHORT).show()
                         }
                     }) {
                         Icon(KaunokkiIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Kopioi")
+                        Text(stringResource(R.string.action_copy))
                     }
                     TextButton(onClick = {
                         KaunokkiShareHelper.shareText(context, title, "$title\n\n$body")
                     }) {
                         Icon(KaunokkiIcons.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Jaa")
+                        Text(stringResource(R.string.action_share))
                     }
                 }
             }
@@ -690,7 +718,7 @@ private fun ChildContextBannerRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Lapsi:",
+            text = stringResource(R.string.child_label_colon),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

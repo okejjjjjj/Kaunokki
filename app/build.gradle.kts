@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = autoVersionCode
-        versionName = "0.8.47.$runLabel"
+        versionName = "0.8.63.$runLabel"
         resourceConfigurations.addAll(listOf("fi", "sv", "en"))
     }
 

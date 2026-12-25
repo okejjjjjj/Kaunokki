@@ -15,7 +15,6 @@ import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +80,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import fi.kaunokki.v2.ui.theme.rememberIsLandscape
+import fi.kaunokki.v2.ui.screens.SettingsSubScreen
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.data.KaunokkiStrings
 
 class MainActivity : ComponentActivity() {
 
@@ -92,6 +110,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KaunokkiStrings.init(applicationContext)
         enableEdgeToEdge()
         ensureNotificationPermission()
 
@@ -130,14 +149,35 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class NavTabSpec(
+    val tab: MainTab,
+    val label: String,
+    val icon: ImageVector,
+    val badgeCount: Int
+)
+
+@Composable
+private fun NavTabBadgedIcon(spec: NavTabSpec) {
+    BadgedBox(
+        badge = {
+            if (spec.badgeCount > 0) {
+                Badge { Text("${spec.badgeCount}") }
+            }
+        }
+    ) {
+        Icon(spec.icon, contentDescription = spec.label)
+    }
+}
+
 @Composable
 private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
     val context = LocalContext.current
     val state by viewModel.ui.collectAsState()
+    var settingsOverlayOpen by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     fun openInBrowser(path: String = "/caretimecalendar", note: String? = null) {
         if (state.isDemoMode) {
-            viewModel.showToast("Verkkosivujen avaus ei ole käytettävissä demotilassa")
+            viewModel.showToast(context.getString(R.string.toast_browser_demo_unavailable))
             return
         }
         val url = viewModel.buildBrowserUrl(path)
@@ -152,7 +192,7 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
             true
         }.getOrDefault(false)
         if (!opened) {
-            viewModel.guideToWebsiteOnError("Selainta ei saatu avattua")
+            viewModel.guideToWebsiteOnError(context.getString(R.string.toast_browser_open_failed))
         }
     }
 
@@ -169,8 +209,15 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
         return
     }
 
+    LaunchedEffect(state.isLoggedIn) {
+        if (!state.isLoggedIn) settingsOverlayOpen = false
+    }
+
     if (!state.isLoggedIn) {
-        Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { loginPadding ->
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        ) { loginPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -191,10 +238,12 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
     }
 
     BackHandler(
-        enabled = (state.activeTab == MainTab.MESSAGES && (state.activeThread != null || state.threadLoading)) ||
+        enabled = settingsOverlayOpen ||
+            (state.activeTab == MainTab.MESSAGES && (state.activeThread != null || state.threadLoading)) ||
             (state.activeTab == MainTab.MORE && state.moreSection != MoreSection.HUB)
     ) {
         when {
+            settingsOverlayOpen -> settingsOverlayOpen = false
             state.activeTab == MainTab.MESSAGES && (state.activeThread != null || state.threadLoading) -> viewModel.closeMessageThread()
             state.activeTab == MainTab.MORE && state.activeFolder != null -> viewModel.closeGrowthFolder()
             state.activeTab == MainTab.MORE && state.moreSection != MoreSection.HUB -> viewModel.openMoreSection(MoreSection.HUB)
@@ -220,8 +269,8 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
     val calendarInitialIndex = remember(state.selectedChildId, hasCalendarDays) {
         computeInitialCalendarListIndex(state, todayIso)
     }
-    val calendarListState = rememberSaveable(state.selectedChildId, hasCalendarDays, saver = LazyListState.Saver) {
-        LazyListState(firstVisibleItemIndex = calendarInitialIndex)
+    val calendarGridState = rememberSaveable(state.selectedChildId, hasCalendarDays, saver = LazyGridState.Saver) {
+        LazyGridState(firstVisibleItemIndex = calendarInitialIndex)
     }
     var calendarAutoScrolled by rememberSaveable(state.selectedChildId, hasCalendarDays) {
         mutableStateOf(hasCalendarDays)
@@ -237,101 +286,115 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
         mealMenuDay = null
     }
 
+    val kk = LocalKaunokkiColors.current
+    val isLandscape = rememberIsLandscape()
+    val moreAlerts = state.stats.unansweredPermissions + state.stats.availableDiscussionDates
+    val navTabs = listOf(
+        NavTabSpec(MainTab.CALENDAR, stringResource(R.string.nav_calendar), KaunokkiIcons.CalendarMonth, state.missingCount),
+        NavTabSpec(MainTab.BULLETINS, stringResource(R.string.nav_bulletins), KaunokkiIcons.Campaign, state.unseenBulletinCount),
+        NavTabSpec(MainTab.MESSAGES, stringResource(R.string.nav_messages), KaunokkiIcons.Forum, state.stats.unreadThreads),
+        NavTabSpec(MainTab.MORE, stringResource(R.string.nav_daycare), KaunokkiIcons.Home, moreAlerts)
+    )
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         bottomBar = {
-            val kk = LocalKaunokkiColors.current
-            val navColors = NavigationBarItemDefaults.colors(
-                selectedIconColor = kk.accentTeal.content,
-                selectedTextColor = kk.accentTeal.content,
-                indicatorColor = kk.accentTeal.container,
-                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column {
-                HorizontalDivider(thickness = 0.8.dp, color = kk.subtleBorder)
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 0.dp
-                ) {
-                    NavigationBarItem(
-                        selected = state.activeTab == MainTab.CALENDAR,
-                        onClick = { viewModel.selectTab(MainTab.CALENDAR) },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (state.missingCount > 0) {
-                                        Badge { Text("${state.missingCount}") }
-                                    }
-                                }
-                            ) {
-                                Icon(KaunokkiIcons.CalendarMonth, contentDescription = "Kalenteri")
-                            }
-                        },
-                        label = { Text("Kalenteri") },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == MainTab.BULLETINS,
-                        onClick = { viewModel.selectTab(MainTab.BULLETINS) },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (state.unseenBulletinCount > 0) {
-                                        Badge { Text("${state.unseenBulletinCount}") }
-                                    }
-                                }
-                            ) {
-                                Icon(KaunokkiIcons.Campaign, contentDescription = "Ilmoitukset")
-                            }
-                        },
-                        label = { Text("Ilmoitukset") },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == MainTab.MESSAGES,
-                        onClick = { viewModel.selectTab(MainTab.MESSAGES) },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (state.stats.unreadThreads > 0) {
-                                        Badge { Text("${state.stats.unreadThreads}") }
-                                    }
-                                }
-                            ) {
-                                Icon(KaunokkiIcons.Forum, contentDescription = "Viestit")
-                            }
-                        },
-                        label = { Text("Viestit") },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == MainTab.MORE,
-                        onClick = { viewModel.selectTab(MainTab.MORE) },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    val moreAlerts = state.stats.unansweredPermissions + state.stats.availableDiscussionDates
-                                    if (moreAlerts > 0) {
-                                        Badge { Text("$moreAlerts") }
-                                    }
-                                }
-                            ) {
-                                Icon(KaunokkiIcons.MoreHoriz, contentDescription = "Lisää")
-                            }
-                        },
-                        label = { Text("Lisää") },
-                        colors = navColors
-                    )
+            if (!isLandscape && !settingsOverlayOpen) {
+                val navColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = kk.accentTeal.content,
+                    selectedTextColor = kk.accentTeal.content,
+                    indicatorColor = kk.accentTeal.container,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Column {
+                    HorizontalDivider(thickness = 0.8.dp, color = kk.subtleBorder)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp
+                    ) {
+                        navTabs.forEach { spec ->
+                            NavigationBarItem(
+                                selected = !settingsOverlayOpen && state.activeTab == spec.tab,
+                                onClick = { settingsOverlayOpen = false; viewModel.selectTab(spec.tab) },
+                                icon = { NavTabBadgedIcon(spec) },
+                                label = { Text(spec.label) },
+                                colors = navColors
+                            )
+                        }
+                    }
                 }
             }
         }
     ) { innerPadding ->
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            if (isLandscape && !settingsOverlayOpen) {
+                val railColors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = kk.accentTeal.content,
+                    selectedTextColor = kk.accentTeal.content,
+                    indicatorColor = kk.accentTeal.container,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    modifier = Modifier.widthIn(min = 84.dp)
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    navTabs.forEach { spec ->
+                        NavigationRailItem(
+                            selected = !settingsOverlayOpen && state.activeTab == spec.tab,
+                            onClick = { settingsOverlayOpen = false; viewModel.selectTab(spec.tab) },
+                            icon = { NavTabBadgedIcon(spec) },
+                            label = { Text(spec.label, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                            colors = railColors
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                VerticalDivider(thickness = 0.8.dp, color = kk.subtleBorder)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+            if (settingsOverlayOpen) {
+                SettingsSubScreen(
+                    state = state,
+                    onBack = { settingsOverlayOpen = false },
+                    onThemeModeChange = { viewModel.setThemeMode(it) },
+                    onWeekendsOverrideChange = { viewModel.setIncludeWeekendsOverride(it) },
+                    onReminderHoursChange = { viewModel.setReminderHours(it) },
+                    onMonthlyHourLimitChange = { viewModel.setMonthlyHourLimit(it) },
+                    onNotificationsEnabledChange = { viewModel.setNotificationsEnabled(it) },
+                    onNotifyMissingShiftsChange = { viewModel.setNotifyMissingShifts(it) },
+                    onNotifyMessagesChange = { viewModel.setNotifyMessages(it) },
+                    onNotifyBulletinsChange = { viewModel.setNotifyBulletins(it) },
+                    onNotifyPermissionsChange = { viewModel.setNotifyPermissions(it) },
+                    onNotifyDiscussionsChange = { viewModel.setNotifyDiscussions(it) },
+                    onNotifWindowChange = { s, e -> viewModel.setNotifWindow(s, e) },
+                    onMissingReminderDaysChange = { viewModel.setMissingReminderDays(it) },
+                    onLockCutoffHourChange = { viewModel.setLockCutoffHour(it) },
+                    onEditTemplate = { tpl -> editingTemplate = true to tpl },
+                    onTestNotification = { viewModel.sendTestNotification() },
+                    onOpenBrowser = { openInBrowser("/caretimecalendar") },
+                    onOpenChangePasswordBrowser = { openInBrowser("/settings") },
+                    onMealMenuEnabledChange = { viewModel.setMealMenuEnabled(it) },
+                    onMealMenuCustomUrlChange = { viewModel.setMealMenuCustomUrl(it) },
+                    onMealMenuOptionChange = { viewModel.setMealMenuOption(it) },
+                    onMealMenuShowOnFreeDaysChange = { viewModel.setMealMenuShowOnFreeDays(it) },
+                    onRefreshMealMenu = { viewModel.refreshMealMenu(force = true) },
+                    onLogout = { settingsOverlayOpen = false; viewModel.logout() },
+                    onClearAllAppData = { settingsOverlayOpen = false; viewModel.clearAllAppData() }
+                )
+            } else {
             Crossfade(
                 targetState = state.activeTab,
                 animationSpec = tween(durationMillis = 160),
@@ -362,7 +425,7 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
                                 multiDayTargetChildIds = null
                                 multiDayPreselectFi = day.dateFi
                             } else {
-                                viewModel.showToast("${day.weekdayShort} ${day.dayMonthShort} on lukittu.")
+                                viewModel.showToast(context.getString(R.string.calendar_day_locked_toast, day.weekdayShort, day.dayMonthShort))
                             }
                         },
                         onOpenMarkFree = { showMarkFreeSheet = true },
@@ -372,9 +435,11 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
                         onRetryPendingSave = { viewModel.retryPendingSave() },
                         onDismissPendingSave = { viewModel.dismissPendingSave() },
                         onOpenBrowserCalendar = { openInBrowser("/caretimecalendar") },
+                        onOpenSettings = { settingsOverlayOpen = true },
                         onToggleCalendarView = { viewModel.setCalendarGridView(!state.calendarGridView) },
                         onOpenMealMenu = { day, menu -> mealMenuDay = day to menu },
-                        externalListState = calendarListState,
+                        onRefreshMealMenu = { viewModel.refreshMealMenu(force = true) },
+                        externalGridState = calendarGridState,
                         externalAutoScrolled = calendarAutoScrolled,
                         onMarkAutoScrolled = { calendarAutoScrolled = true }
                     )
@@ -386,7 +451,8 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
                         onToggleAcknowledged = { viewModel.toggleBulletinAcknowledged(it) },
                         onAcknowledgeAll = { viewModel.acknowledgeAllBulletins() },
                         onToggleHideAcknowledged = { viewModel.setHideAcknowledgedBulletins(it) },
-                        onOpenBrowserBulletins = { openInBrowser("/bulletinBoard") }
+                        onOpenBrowserBulletins = { openInBrowser("/bulletinBoard") },
+                        onOpenSettings = { settingsOverlayOpen = true }
                     )
 
                     MainTab.MESSAGES -> MessagesScreen(
@@ -400,7 +466,8 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
                         onSendNewMessage = { recs, title, body, onSent -> viewModel.sendNewMessage(recs, title, body, onSent) },
                         onReplyToThread = { body, onSent -> viewModel.replyToActiveThread(body, onSent) },
                         onDeleteThread = { viewModel.deleteActiveThread() },
-                        onOpenBrowserMessages = { path -> openInBrowser(path) }
+                        onOpenBrowserMessages = { path -> openInBrowser(path) },
+                        onOpenSettings = { settingsOverlayOpen = true }
                     )
 
                     MainTab.MORE -> MoreHubScreen(
@@ -420,33 +487,12 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
                         onCloseFolder = { viewModel.closeGrowthFolder() },
                         onRefreshPlan = { viewModel.refreshCombinedPlan() },
                         onRefreshPermissions = { viewModel.refreshPermissions() },
-                        onThemeModeChange = { viewModel.setThemeMode(it) },
-                        onWeekendsOverrideChange = { viewModel.setIncludeWeekendsOverride(it) },
-                        onReminderHoursChange = { viewModel.setReminderHours(it) },
-                        onMonthlyHourLimitChange = { viewModel.setMonthlyHourLimit(it) },
-                        onNotificationsEnabledChange = { viewModel.setNotificationsEnabled(it) },
-                        onNotifyMissingShiftsChange = { viewModel.setNotifyMissingShifts(it) },
-                        onNotifyMessagesChange = { viewModel.setNotifyMessages(it) },
-                        onNotifyBulletinsChange = { viewModel.setNotifyBulletins(it) },
-                        onNotifyPermissionsChange = { viewModel.setNotifyPermissions(it) },
-                        onNotifyDiscussionsChange = { viewModel.setNotifyDiscussions(it) },
-                        onNotifWindowChange = { s, e -> viewModel.setNotifWindow(s, e) },
-                        onMissingReminderDaysChange = { viewModel.setMissingReminderDays(it) },
-                        onLockCutoffHourChange = { viewModel.setLockCutoffHour(it) },
-                        onEditTemplate = { tpl -> editingTemplate = true to tpl },
-                        onTestNotification = { viewModel.sendTestNotification() },
                         onOpenBrowserPath = { path -> openInBrowser(path) },
-                        onMealMenuEnabledChange = { viewModel.setMealMenuEnabled(it) },
-                        onMealMenuCustomUrlChange = { viewModel.setMealMenuCustomUrl(it) },
-                        onMealMenuOptionChange = { viewModel.setMealMenuOption(it) },
-                        onMealMenuShowOnFreeDaysChange = { viewModel.setMealMenuShowOnFreeDays(it) },
-                        onRefreshMealMenu = { viewModel.refreshMealMenu(force = true) },
-                        onMealMenuPresetsJsonUrlChange = { viewModel.setMealMenuPresetsJsonUrl(it) },
-                        onRefreshMealMenuPresets = { viewModel.refreshMealMenuPresetsIfNeeded(force = true) },
-                        onLogout = { viewModel.logout() },
-                        onClearAllAppData = { viewModel.clearAllAppData() }
+                        onOpenSettings = { settingsOverlayOpen = true }
                     )
                 }
+            }
+            } // end_settings_overlay
             }
         }
     }
@@ -577,12 +623,12 @@ private fun BootSplashScreen() {
     ) {
         Image(
             painter = painterResource(id = R.drawable.ic_kaunokki_mark),
-            contentDescription = "Kaunokki",
+            contentDescription = stringResource(R.string.brand_kaunokki),
             modifier = Modifier.size(72.dp)
         )
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "Kaunokki",
+            text = stringResource(R.string.brand_kaunokki),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground

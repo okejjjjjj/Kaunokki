@@ -2,8 +2,9 @@
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod, SourceFile, LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Keep enum names persisted in SharedPreferences (ThemeMode.valueOf / .name)
+# Keep enum names persisted in SharedPreferences / JSON / cache (.valueOf / .name)
 -keep enum fi.kaunokki.v2.data.ThemeMode { *; }
+-keep enum fi.kaunokki.v2.data.MealMenuProvider { *; }
 
 # Keep reflection-instantiated Android & WorkManager components
 -keep class fi.kaunokki.v2.MainActivity { *; }

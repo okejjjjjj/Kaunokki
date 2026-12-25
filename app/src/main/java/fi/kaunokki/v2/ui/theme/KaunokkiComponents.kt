@@ -90,6 +90,12 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import java.net.URI
+import java.util.concurrent.atomic.AtomicLong
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 object KaunokkiDimens {
     val CardRadius = 18.dp
@@ -106,6 +112,12 @@ object KaunokkiDimens {
     val ScreenHorizontalPadding = 14.dp
     val ListBottomPadding = 24.dp
     val ListBottomPaddingWithFab = 84.dp
+}
+
+@Composable
+fun rememberIsLandscape(): Boolean {
+    val config = LocalConfiguration.current
+    return config.orientation == Configuration.ORIENTATION_LANDSCAPE || config.screenWidthDp >= 600
 }
 
 fun DrawScope.drawDiagonalHatch(
@@ -275,6 +287,70 @@ fun TopBarCircleButton(
     }
 }
 
+@Composable
+fun TopBarMenuButton(
+    onOpenSettings: (() -> Unit)? = null,
+    onOpenBrowser: (() -> Unit)? = null,
+    openBrowserLabel: String = stringResource(R.string.action_open_in_browser),
+    modifier: Modifier = Modifier
+) {
+    if (onOpenSettings == null && onOpenBrowser == null) return
+    if (onOpenSettings == null && onOpenBrowser != null) {
+        TopBarCircleButton(
+            icon = KaunokkiIcons.OpenInBrowser,
+            contentDescription = openBrowserLabel,
+            onClick = onOpenBrowser,
+            modifier = modifier
+        )
+        return
+    }
+    var menuExpanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        TopBarCircleButton(
+            icon = KaunokkiIcons.MoreVert,
+            contentDescription = stringResource(R.string.action_menu),
+            onClick = { menuExpanded = true }
+        )
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
+        ) {
+            if (onOpenSettings != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_settings)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = KaunokkiIcons.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenSettings()
+                    }
+                )
+            }
+            if (onOpenBrowser != null) {
+                DropdownMenuItem(
+                    text = { Text(openBrowserLabel) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = KaunokkiIcons.OpenInBrowser,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenBrowser()
+                    }
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreenTopBar(
@@ -338,7 +414,8 @@ fun SubScreenTopBar(
     onCycleChild: (() -> Unit)? = null,
     onSelectChild: ((String) -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
-    subtitle: String? = null
+    subtitle: String? = null,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     TopAppBar(
         windowInsets = WindowInsets(0, 0, 0, 0),
@@ -346,7 +423,7 @@ fun SubScreenTopBar(
             Box(modifier = Modifier.padding(start = 10.dp)) {
                 TopBarCircleButton(
                     icon = KaunokkiIcons.ArrowBack,
-                    contentDescription = "Takaisin",
+                    contentDescription = stringResource(R.string.action_back),
                     onClick = onBack
                 )
             }
@@ -390,15 +467,14 @@ fun SubScreenTopBar(
                 if (onRefresh != null) {
                     TopBarCircleButton(
                         icon = KaunokkiIcons.Refresh,
-                        contentDescription = "Päivitä",
+                        contentDescription = stringResource(R.string.action_refresh),
                         onClick = onRefresh
                     )
                 }
-                if (onOpenBrowser != null) {
-                    TopBarCircleButton(
-                        icon = KaunokkiIcons.OpenInBrowser,
-                        contentDescription = "Avaa selaimessa",
-                        onClick = onOpenBrowser
+                if (onOpenSettings != null || onOpenBrowser != null) {
+                    TopBarMenuButton(
+                        onOpenSettings = onOpenSettings,
+                        onOpenBrowser = onOpenBrowser
                     )
                 }
             }
@@ -526,7 +602,7 @@ fun ChildAvatarSwitcherButton(
                         bmp != null -> {
                             Image(
                                 bitmap = bmp.asImageBitmap(),
-                                contentDescription = selectedChild?.displayName ?: "Lapsen kuva",
+                                contentDescription = selectedChild?.displayName ?: stringResource(R.string.child_photo_cd),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -542,7 +618,7 @@ fun ChildAvatarSwitcherButton(
                         else -> {
                             Icon(
                                 imageVector = KaunokkiIcons.Groups,
-                                contentDescription = "Kaikki lapset",
+                                contentDescription = stringResource(R.string.child_all),
                                 tint = palette.content,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -553,7 +629,7 @@ fun ChildAvatarSwitcherButton(
                 if (showLabel) {
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        text = selectedChild?.displayName ?: "Kaikki",
+                        text = selectedChild?.displayName ?: stringResource(R.string.child_all_short),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -598,7 +674,7 @@ fun ChildAvatarSwitcherButton(
             DropdownMenuItem(
                 text = {
                     Text(
-                        text = "Kaikki lapset",
+                        text = stringResource(R.string.child_all),
                         fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Normal,
                         color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
@@ -628,7 +704,7 @@ fun KaunokkiSheetActions(
     confirmLabel: String,
     confirmEnabled: Boolean = true,
     onConfirm: () -> Unit,
-    cancelLabel: String = "Peruuta"
+    cancelLabel: String = stringResource(R.string.action_cancel)
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -671,7 +747,7 @@ fun KaunokkiConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Peruuta") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 }
@@ -879,7 +955,8 @@ fun KaunokkiTimePickerDialog(
         initialMinute = initialMinute.coerceIn(0, 59),
         is24Hour = true
     )
-    var useKeyboardInput by remember { mutableStateOf(false) }
+    val isLandscape = rememberIsLandscape()
+    var useKeyboardInput by remember(isLandscape) { mutableStateOf(isLandscape) }
     val pickerColors = TimePickerDefaults.colors(
         clockDialColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         selectorColor = MaterialTheme.colorScheme.primary,
@@ -903,11 +980,13 @@ fun KaunokkiTimePickerDialog(
             border = BorderStroke(1.dp, kk.subtleBorder),
             tonalElevation = 6.dp,
             modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .widthIn(min = 300.dp, max = 380.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .widthIn(min = 300.dp, max = if (isLandscape) 420.dp else 380.dp)
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -935,20 +1014,24 @@ fun KaunokkiTimePickerDialog(
                     IconButton(onClick = { useKeyboardInput = !useKeyboardInput }) {
                         Icon(
                             imageVector = if (useKeyboardInput) KaunokkiIcons.Clock else KaunokkiIcons.Keyboard,
-                            contentDescription = if (useKeyboardInput) "Vaihda kellotauluun" else "Syötä numeroilla",
+                            contentDescription = if (useKeyboardInput) {
+                                stringResource(R.string.time_picker_switch_to_clock)
+                            } else {
+                                stringResource(R.string.time_picker_switch_to_keyboard)
+                            },
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onDismiss) {
-                            Text("Peruuta")
+                            Text(stringResource(R.string.action_cancel))
                         }
                         Button(
                             onClick = { onConfirm(pickerState.hour, pickerState.minute) },
                             shape = RoundedCornerShape(KaunokkiDimens.ControlRadius)
                         ) {
-                            Text("Valitse", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.action_select), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -962,6 +1045,7 @@ object KaunokkiImageLoader {
     private const val MAX_DIM_PX = 1080
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 15_000
+    private const val MAX_REDIRECTS = 5
 
     private val memoryCache: LruCache<String, Bitmap> = run {
         val maxKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
@@ -973,6 +1057,7 @@ object KaunokkiImageLoader {
 
     private val loaderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<Bitmap?>>()
+    private val cacheGeneration = AtomicLong(0L)
 
     fun cacheKeyFor(base64: String?, url: String?): String = when {
         !url.isNullOrBlank() -> "url:${KaunokkiCookieJar.resolveUrl(url)}"
@@ -988,7 +1073,13 @@ object KaunokkiImageLoader {
     fun getCached(key: String): Bitmap? = memoryCache.get(key)
 
     fun clearCache() {
+        cacheGeneration.incrementAndGet()
         memoryCache.evictAll()
+        inFlight.entries.forEach { (key, def) ->
+            if (inFlight.remove(key, def)) {
+                def.complete(null)
+            }
+        }
     }
 
     suspend fun load(base64: String?, url: String?): Bitmap? {
@@ -998,6 +1089,7 @@ object KaunokkiImageLoader {
         memoryCache.get(cacheKey)?.let { return it }
 
         inFlight[cacheKey]?.let { return it.await() }
+        val gen = cacheGeneration.get()
         val deferred = CompletableDeferred<Bitmap?>()
         val existing = inFlight.putIfAbsent(cacheKey, deferred)
         if (existing != null) return existing.await()
@@ -1006,10 +1098,12 @@ object KaunokkiImageLoader {
             try {
                 val fromB64 = if (!base64.isNullOrBlank()) decodeSampledBase64(base64) else null
                 val decoded = fromB64 ?: if (!resolvedUrl.isNullOrBlank()) downloadSampledUrl(resolvedUrl) else null
-                if (decoded != null) {
+                if (decoded != null && cacheGeneration.get() == gen) {
                     memoryCache.put(cacheKey, decoded)
+                    deferred.complete(decoded)
+                } else {
+                    deferred.complete(null)
                 }
-                deferred.complete(decoded)
             } catch (_: Throwable) {
                 deferred.complete(null)
             } finally {
@@ -1026,33 +1120,52 @@ object KaunokkiImageLoader {
     }.getOrNull()
 
     private fun downloadSampledUrl(urlStr: String): Bitmap? {
-        var conn: HttpURLConnection? = null
+        var current = urlStr.trim()
+        if (!current.startsWith("https://", ignoreCase = true)) return null
         return runCatching {
-            val activeConn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                KaunokkiCookieJar.authHeaderFor(urlStr)?.let { setRequestProperty("Authorization", it) }
-                KaunokkiCookieJar.getCookie(urlStr)?.let { setRequestProperty("Cookie", it) }
-            }
-            conn = activeConn
-            if (activeConn.responseCode !in 200..299) return@runCatching null
-            val out = ByteArrayOutputStream()
-            activeConn.inputStream.use { input ->
-                val buf = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    total += n
-                    if (total > 12 * 1024 * 1024) return@runCatching null // 12 MB safety cap
-                    out.write(buf, 0, n)
+            repeat(MAX_REDIRECTS) {
+                if (!current.startsWith("https://", ignoreCase = true)) return@runCatching null
+                var conn: HttpURLConnection? = null
+                try {
+                    val activeConn = (URL(current).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = CONNECT_TIMEOUT_MS
+                        readTimeout = READ_TIMEOUT_MS
+                        instanceFollowRedirects = false
+                        // Lähetetään istunto-otsikot vain tämän kierroksen isännälle (ei vuoda uudelleenohjauksissa)
+                        KaunokkiCookieJar.authHeaderFor(current)?.let { setRequestProperty("Authorization", it) }
+                        KaunokkiCookieJar.getCookie(current)?.let { setRequestProperty("Cookie", it) }
+                    }
+                    conn = activeConn
+                    val code = activeConn.responseCode
+                    if (code in 300..399) {
+                        val loc = activeConn.getHeaderField("Location")?.trim()
+                        if (loc.isNullOrBlank()) return@runCatching null
+                        val nextUrl = runCatching { URI(current).resolve(loc).toString() }.getOrNull()
+                            ?: return@runCatching null
+                        if (!nextUrl.startsWith("https://", ignoreCase = true)) return@runCatching null
+                        current = nextUrl
+                        return@repeat
+                    }
+                    if (code !in 200..299) return@runCatching null
+                    val out = ByteArrayOutputStream()
+                    activeConn.inputStream.use { input ->
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > 12 * 1024 * 1024) return@runCatching null // 12 MB safety cap
+                            out.write(buf, 0, n)
+                        }
+                    }
+                    return@runCatching decodeSampledBytes(out.toByteArray())
+                } finally {
+                    conn?.disconnect()
                 }
             }
-            decodeSampledBytes(out.toByteArray())
-        }.getOrNull().also {
-            conn?.disconnect()
-        }
+            null
+        }.getOrNull()
     }
 
     private fun decodeSampledBytes(bytes: ByteArray): Bitmap? {

@@ -1,0 +1,797 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand (app_name is defined per buildType in app/build.gradle.kts) -->
+    <string name="brand_kaunokki" translatable="false">Kaunokki</string>
+
+    <!-- Common actions & labels -->
+    <string name="action_back">Takaisin</string>
+    <string name="action_refresh">Päivitä</string>
+    <string name="action_cancel">Peruuta</string>
+    <string name="action_select">Valitse</string>
+    <string name="action_menu">Valikko</string>
+    <string name="action_settings">Asetukset</string>
+    <string name="action_open_in_browser">Avaa selaimessa</string>
+    <string name="action_copy">Kopioi</string>
+    <string name="action_share">Jaa</string>
+    <string name="action_expand">Laajenna</string>
+    <string name="action_minimize">Pienennä</string>
+    <string name="toast_copied_clipboard">Kopioitu leikepöydälle</string>
+    <string name="toast_share_menu_failed">Jakovalikkoa ei saatu avattua</string>
+    <string name="toast_browser_open_failed">Selainta ei saatu avattua</string>
+    <string name="toast_browser_demo_unavailable">Verkkosivujen avaus ei ole käytettävissä demotilassa</string>
+
+    <!-- Bottom navigation / Navigation rail -->
+    <string name="nav_calendar">Kalenteri</string>
+    <string name="nav_bulletins">Ilmoitukset</string>
+    <string name="nav_messages">Viestit</string>
+    <string name="nav_daycare">Päiväkoti</string>
+
+    <!-- Child switcher & time picker -->
+    <string name="child_photo_cd">Lapsen kuva</string>
+    <string name="child_all">Kaikki lapset</string>
+    <string name="child_all_short">Kaikki</string>
+    <string name="time_picker_switch_to_clock">Vaihda kellotauluun</string>
+    <string name="time_picker_switch_to_keyboard">Syötä numeroilla</string>
+
+    <!-- Calendar (shared toast in MainActivity) -->
+    <string name="calendar_day_locked_toast">%1$s %2$s on lukittu.</string>
+
+    <!-- Login screen -->
+    <string name="login_subtitle_unofficial">Epävirallinen kolmannen osapuolen sovellus</string>
+    <string name="login_subtitle_independent">Ei DaisyFamilyn tai kuntien tekemä</string>
+    <string name="login_step_municipality">1. Paikkakunta</string>
+    <string name="login_municipality_label">Kunnan nimi tai osoite</string>
+    <string name="login_show_less">Näytä vähemmän</string>
+    <string name="login_show_all_count">Näytä kaikki (%1$d)</string>
+    <string name="login_step_credentials">2. DaisyFamily-tunnukset</string>
+    <string name="login_username_label">Käyttäjätunnus</string>
+    <string name="login_password_label">Salasana</string>
+    <string name="login_hide_password">Piilota salasana</string>
+    <string name="login_show_password">Näytä salasana</string>
+    <string name="login_testing">Testataan kirjautumista…</string>
+    <string name="login_submit">Kirjaudu ja tallenna</string>
+    <string name="login_try_demo">Kokeile demotilassa (ilman tunnuksia)</string>
+    <string name="login_privacy_policy">Tietosuojaseloste</string>
+    <string name="login_source_code">Lähdekoodi</string>
+
+    <!-- Daycare hub (MoreHubScreen) -->
+    <string name="hub_contacts_title">Päiväkoti &amp; perhe</string>
+    <string name="hub_contacts_subtitle">Yhteystiedot, aukioloajat, huoltajat ja varahakijat</string>
+    <string name="hub_discussions_title">Keskusteluajat</string>
+    <string name="hub_discussions_subtitle">Varattavat ja tulevat keskusteluajat</string>
+    <string name="hub_discussions_badge_available">%1$d vapaata</string>
+    <string name="hub_growth_title">Pedagoginen dokumentaatio</string>
+    <string name="hub_growth_subtitle">Kasvunkansion kuvat ja kansiot</string>
+    <string name="hub_vasu_title">Varhaiskasvatussuunnitelma</string>
+    <string name="hub_vasu_subtitle">Lapsen VASU, ryhmän tavoitteet ja keskustelut</string>
+    <string name="hub_permissions_title">Luvat ja suostumukset</string>
+    <string name="hub_permissions_subtitle_default">Kunnan ja päiväkodin suostumukset</string>
+    <string name="hub_permissions_subtitle_open">Vastaamattomia lupia odottaa</string>
+    <string name="hub_permissions_badge_open">%1$d avointa</string>
+
+    <!-- Bulletins screen -->
+    <string name="bulletins_title">Ilmoitukset</string>
+    <string name="bulletins_minimize_all">Pienennä kaikki</string>
+    <string name="bulletins_show_minimized">Näytä pienennetyt (%1$d)</string>
+    <string name="bulletins_hide_minimized">Piilota pienennetyt (%1$d)</string>
+    <string name="bulletins_empty_message">Ei aktiivisia ilmoituksia päiväkodilta. Jos päivityksessä tuli virhe, tarkista ilmoitukset verkkosivuilta selaimessa.</string>
+    <string name="bulletins_all_hidden_message">Kaikki ilmoitukset on pienennetty ja piilotettu.</string>
+    <string name="bulletins_show_minimized_all">Näytä pienennetyt ilmoitukset (%1$d)</string>
+    <string name="bulletin_default_title">Ilmoitus</string>
+    <string name="bulletin_valid_until">Voimassa %1$s asti</string>
+    <string name="bulletin_read_cd">Luettu</string>
+    <string name="bulletin_open_attachments_cd">Avaa liitteet</string>
+    <plurals name="bulletin_attachments">
+        <item quantity="one">%1$d liite</item>
+        <item quantity="other">%1$d liitettä</item>
+    </plurals>
+
+    <!-- Meal menu sheet -->
+    <string name="meal_menu_title">Ruokalista</string>
+    <string name="meal_menu_day_title">Ruokalista · %1$s %2$s</string>
+    <string name="meal_menu_hide_ingredients">Piilota ainesosat</string>
+    <string name="meal_menu_show_ingredients">Näytä ainesosat</string>
+    <string name="meal_menu_source_page">Lähdesivu</string>
+
+    <!-- Common extra actions & labels (Phase 2) -->
+    <string name="action_save">Tallenna</string>
+    <string name="action_delete">Poista</string>
+    <string name="action_retry">Yritä uudelleen</string>
+    <string name="action_dismiss">Hylkää</string>
+    <string name="action_browser_short">Selain</string>
+    <string name="action_clear">Tyhjennä</string>
+    <string name="action_clear_all">Tyhjennä kaikki</string>
+    <string name="action_select_all">Valitse kaikki</string>
+    <string name="action_select_weekdays">Valitse arkipäivät</string>
+    <string name="label_demo_mode">Demotila</string>
+    <string name="label_child_fallback">Lapsi</string>
+    <string name="label_child_numbered">Lapsi %1$d</string>
+
+    <!-- Calendar screen -->
+    <string name="calendar_title">Hoitoajat</string>
+    <string name="calendar_offline_cache_stamped">Offline-välimuisti · päivitetty %1$s</string>
+    <string name="calendar_offline_cache_default">Näytetään tallennettu välimuisti</string>
+    <string name="calendar_pill_free_short">Vapaat</string>
+    <string name="calendar_pill_mark_free">Merkitse vapaat</string>
+    <string name="calendar_pill_today">Tänään</string>
+    <string name="calendar_pill_lock_short">Lukittuva</string>
+    <string name="calendar_pill_lock_window">Lukittuva jakso</string>
+    <string name="calendar_pill_list">Lista</string>
+    <string name="calendar_pill_grid">Ruudukko</string>
+    <string name="calendar_empty_title">Kalenteria ei voitu ladata</string>
+    <string name="calendar_empty_message">Vedä alas päivittääksesi tai tarkista tilanne verkkosivuilta selaimessa.</string>
+
+    <!-- Calendar day card -->
+    <string name="day_vacation_short">Loma</string>
+    <string name="day_today_badge">TÄNÄÄN</string>
+    <string name="day_status_sick">Sairas</string>
+    <string name="day_status_absent_free">Poissa / Vapaa</string>
+    <string name="day_status_comp_day">Hyvityspäivä</string>
+    <string name="day_status_empty">Tyhjä</string>
+    <string name="day_status_empty_hint">Tyhjä · napauta tai pidä pohjassa</string>
+    <string name="day_status_no_care_time">Ei hoitoaikaa</string>
+    <string name="day_original_reservation">Alkuperäinen varaus %1$s–%2$s</string>
+    <string name="day_actual_range">Toteuma %1$s–%2$s</string>
+    <string name="day_actual_in">Sisään %1$s</string>
+    <string name="day_actual_out">Ulos %1$s</string>
+
+    <!-- Calendar summary, headers & dividers -->
+    <string name="pending_save_title">Tallennus odottaa yhteyttä</string>
+    <string name="pending_save_saving">Tallennetaan…</string>
+    <string name="week_number_label">Viikko %1$d</string>
+    <string name="week_short_prefix">Vk %1$d · </string>
+    <string name="status_locked">Lukittu</string>
+    <string name="status_locking_soon">Lukittuu pian</string>
+    <string name="action_copy_prev_week_short">Kopioi ed. vko</string>
+    <string name="lock_edge_primary_title">Lukittu jakso päättyy · Avoimet päivät alkavat</string>
+    <string name="lock_edge_next_with_countdown">Seuraava lukitus %1$s · %2$s</string>
+    <string name="lock_edge_next">Seuraava lukitus %1$s</string>
+    <string name="lock_edge_editable_hint">Tästä eteenpäin hoitoajat ja vapaat ovat muokattavissa</string>
+    <string name="lock_edge_window_title">Lukittuva jakso päättyy · Myöhemmät avoimet viikot</string>
+    <string name="hours_bar_child_breakdown">Lapsikohtainen kertymä</string>
+    <string name="hours_bar_month_breakdown">Kuukauden erittely</string>
+    <string name="month_prev_cd">Edellinen kuukausi</string>
+    <string name="month_next_cd">Seuraava kuukausi</string>
+    <string name="hours_stat_reserved">Varattu</string>
+    <string name="hours_stat_actual">Toteutunut</string>
+    <string name="hours_stat_care_free">Hoito / Vapaa</string>
+    <string name="hours_stat_days_pair">%1$d / %2$d pv</string>
+    <string name="hours_bar_official_pct">DaisyFamilyn kertymä (%1$d %%)</string>
+    <string name="hours_bar_estimated_pct">Kertymä (%1$d %%)</string>
+    <string name="hours_bar_remaining">Jäljellä %1$s</string>
+    <string name="hours_bar_over">Yli %1$s</string>
+    <string name="hours_bar_warn_limit">Kuukauden tuntiraja (%1$d h) ylittyy</string>
+    <string name="hours_bar_warn_server">DaisyFamily ilmoittaa kuukauden hoitoaikojen ylityksestä</string>
+    <plurals name="calendar_missing_days">
+        <item quantity="one">Puuttuu %1$d päivä</item>
+        <item quantity="other">Puuttuu %1$d päivää</item>
+    </plurals>
+    <plurals name="calendar_missing_weekdays">
+        <item quantity="one">Puuttuu %1$d arkipäivä</item>
+        <item quantity="other">Puuttuu %1$d arkipäivää</item>
+    </plurals>
+    <string name="calendar_locks_at">Lukittuu %1$s</string>
+    <string name="calendar_hero_mark_action">Merkitse →</string>
+
+    <!-- Month calendar grid -->
+    <string name="weekday_mon">ma</string>
+    <string name="weekday_tue">ti</string>
+    <string name="weekday_wed">ke</string>
+    <string name="weekday_thu">to</string>
+    <string name="weekday_fri">pe</string>
+    <string name="weekday_sat">la</string>
+    <string name="weekday_sun">su</string>
+    <string name="grid_week_col">Vk</string>
+    <string name="grid_legend_past">Mennyt</string>
+    <string name="grid_legend_missing">Puuttuu</string>
+    <string name="grid_legend_free">Vapaa</string>
+    <string name="grid_legend_comp">Hyvitys</string>
+    <string name="grid_legend_holiday">Pyhäpäivä</string>
+    <string name="grid_status_sick_letter">S</string>
+    <string name="grid_status_free_letter">V</string>
+    <string name="grid_status_comp_letter">H</string>
+    <string name="grid_day_not_loaded">Valitun päivän (%1$s) tietoja ei ole ladattu.</string>
+
+    <!-- Booking sheets -->
+    <string name="booking_current_status">Nykyinen: %1$s</string>
+    <string name="booking_all_children_count">Kaikki (%1$d)</string>
+    <string name="booking_target_children">Kohdelapset · %1$s</string>
+    <string name="booking_single_day_title">%1$s %2$s · viikko %3$d</string>
+    <string name="booking_actual_line">Toteuma: %1$s–%2$s%3$s</string>
+    <string name="booking_custom_time">Oma aika</string>
+    <string name="booking_adjust_time">Hienosäädä valittua aikaa</string>
+    <string name="booking_daycare_open_times">Päiväkodin aukiolo: %1$s</string>
+    <string name="booking_multi_interval_hint">Päivällä on useita jaksoja (%1$s). Yön yli -tallennus säilyttää päällekkäisyyttä aiheuttamattoman aamu-/iltajakson.</string>
+    <string name="booking_free_day_title">Vapaapäivä</string>
+    <string name="booking_absent_badge">Poissa</string>
+    <string name="booking_multi_day_button">Varaa sama aika usealle päivälle</string>
+    <string name="booking_delete_day_button">Poista päivän merkintä</string>
+    <string name="booking_confirm_save">Vahvista ja tallenna</string>
+    <string name="booking_delete_overnight_title">Poista yövuoro?</string>
+    <string name="booking_delete_day_title">Poista päivän merkintä?</string>
+    <string name="booking_delete_overnight_confirm">Poistetaanko %1$s %2$s merkintä (%3$s) sekä seuraavan aamun jakso (%4$s)?</string>
+    <string name="booking_delete_day_confirm">Poistetaanko %1$s %2$s merkintä (%3$s)?</string>
+    <string name="booking_locked_day_title">%1$s %2$s · Lukittu päivä</string>
+    <string name="booking_locked_day_info">Hoitoaikoja ei voi muuttaa lukitulle päivälle, mutta lapsen voi merkitä sairaaksi tai poissaolevaksi.</string>
+    <string name="booking_already_sick">Merkitty jo sairaaksi</string>
+    <string name="booking_mark_sick">Merkitse sairaaksi</string>
+    <string name="booking_already_absent">Merkitty jo poissaolevaksi</string>
+    <string name="booking_mark_absent">Merkitse poissaolevaksi</string>
+
+    <!-- Copy previous week sheet -->
+    <string name="copy_week_title_single">Kopioi edellinen viikko</string>
+    <string name="copy_week_title_multi">Moniviikkokopiointi</string>
+    <string name="copy_week_target_single">Kohdeviikko: Viikko %1$d</string>
+    <string name="copy_week_target_multi">Alkaen viikosta %1$d (%2$d vk)</string>
+    <string name="copy_week_source_label">Lähde:</string>
+    <plurals name="copy_week_weeks_ago">
+        <item quantity="one">%1$d vk sitten</item>
+        <item quantity="other">%1$d vk sitten</item>
+    </plurals>
+    <string name="copy_week_repeat_label">Toista:</string>
+    <plurals name="copy_week_repeat_count">
+        <item quantity="one">%1$d vk</item>
+        <item quantity="other">%1$d vk</item>
+    </plurals>
+    <string name="copy_week_multichild_note">Monilapsitila: jokaiselle lapselle kopioidaan hänen oma edellisen viikon vuoronsa erikseen.</string>
+    <plurals name="copy_week_overwrite_warning">
+        <item quantity="one">Huom: %1$d valitulla päivällä on jo merkintä, joka korvataan.</item>
+        <item quantity="other">Huom: %1$d valitulla päivällä on jo merkintä, joka korvataan.</item>
+    </plurals>
+    <string name="copy_week_empty">Ei kopioitavia päiviä valitulta lähdeviikolta (%1$s).</string>
+    <string name="copy_week_source_hint"> (lähde %1$s)</string>
+    <string name="copy_week_mixed_item">Hoitoaika &amp; vapaapäivä (lapsikohtainen)%1$s</string>
+    <string name="copy_week_free_item">Vapaapäivä (Poissa)%1$s</string>
+    <string name="copy_week_skipped_item">Ohitetaan (%1$s)</string>
+    <string name="copy_week_replaces">Korvaa: %1$s</string>
+    <string name="copy_week_confirm">Kopioi %1$d pv</string>
+
+    <!-- Mark free & multi-day sheets -->
+    <string name="mark_free_title">Merkitse vapaiksi</string>
+    <string name="booking_selected_days_count">Valittu: %1$d pv</string>
+    <string name="mark_free_empty">Ei tyhjiä avoimia päiviä kalenterissa.</string>
+    <string name="mark_free_hint">Listaus alkaa ensimmäisestä päivästä, jolla ei ole vielä varauksia tai merkintöjä (%1$s %2$s).</string>
+    <string name="mark_free_hint_multichild">Listaus alkaa ensimmäisestä päivästä, jolla ei ole vielä varauksia tai merkintöjä (%1$s %2$s). Monilapsitilassa vapaaksi merkitään vain ne lapset, joilla päivä on tyhjä – olemassa olevia hoitovarauksia ei korvata.</string>
+    <string name="tag_weekend_short">vkl</string>
+    <string name="tag_locking_soon_lower">lukittuu pian</string>
+    <string name="mark_free_confirm">Vahvista (%1$d pv)</string>
+    <string name="booking_multi_title">Monipäivävaraus</string>
+    <string name="booking_multi_children_overwrite_all">Sama hoitoaika tallennetaan kaikille lapsille valituille päiville ja korvaa mahdolliset aiemmat merkinnät.</string>
+    <string name="booking_multi_children_overwrite_selected">Sama hoitoaika tallennetaan valituille lapsille (%1$s) valituille päiville ja korvaa mahdolliset aiemmat merkinnät.</string>
+    <string name="booking_multi_save_confirm">Tallenna (%1$d pv)</string>
+    <string name="booking_multi_select_days">Valitse päivät (%1$d pv)</string>
+
+    <!-- Template editor & clock time range picker -->
+    <string name="template_new_title">Uusi vuoropohja</string>
+    <string name="template_edit_title">Muokkaa vuoropohjaa</string>
+    <string name="template_pick_clock_hint">Valitse alku- ja loppuaika kellosta</string>
+    <string name="template_name_label">Nimi (valinnainen, esim. Aamu)</string>
+    <string name="template_delete_button">Poista vuoropohja</string>
+    <string name="template_delete_dialog_title">Poista vuoropohja?</string>
+    <string name="template_delete_dialog_text">Poistetaanko vuoropohja \"%1$s\" (%2$s–%3$s)?</string>
+    <string name="time_range_default_header">Kellonaika</string>
+    <string name="time_range_overnight_duration">Yön yli · %1$s</string>
+    <string name="time_range_start">Alku</string>
+    <string name="time_range_end">Loppu</string>
+    <string name="time_picker_select_start">Valitse alkuaika</string>
+    <string name="time_picker_select_end">Valitse loppuaika</string>
+
+    <!-- Missing meal menu strip -->
+    <string name="meal_menu_not_found">Ruokalistaa ei löytynyt</string>
+    <string name="meal_menu_fetch_failed_short">Ruokalistan haku epäonnistui · Päivitä</string>
+    <string name="meal_menu_missing_url_short">Ruokalistalinkki puuttuu · Asetukset</string>
+
+    <!-- Common extra actions (Phase 3) -->
+    <string name="action_add">Lisää</string>
+    <string name="action_new">Uusi</string>
+    <string name="action_set">Aseta</string>
+    <string name="action_close">Sulje</string>
+    <string name="action_show">Näytä</string>
+    <string name="action_hide">Piilota</string>
+    <string name="action_call">Soita</string>
+    <string name="toast_email_app_missing">Sähköpostisovellusta ei löytynyt.</string>
+    <string name="toast_link_app_missing">Sovellusta linkin avaamiseen ei löytynyt.</string>
+
+    <!-- Messages screen -->
+    <string name="messages_mark_all_read">Merkitse kaikki luetuiksi</string>
+    <string name="messages_search_placeholder">Hae viesteistä…</string>
+    <string name="messages_empty">Ei viestejä. Jos viestien haussa tuli virhe, tarkista postilaatikko verkkosivuilta selaimessa.</string>
+    <string name="messages_no_search_results">Ei hakutuloksia.</string>
+    <string name="messages_compose_cd">Kirjoita uusi viesti</string>
+    <string name="messages_select_thread_title">Valitse viestiketju</string>
+    <string name="messages_select_thread_hint">Valitse keskustelu vasemmalta tai kirjoita uusi viesti +-painikkeella.</string>
+    <string name="messages_new_title">Uusi viesti</string>
+    <string name="messages_selected_count">Valittu: %1$d</string>
+    <string name="messages_recipients_label">Vastaanottajat</string>
+    <string name="messages_filter_recipients_placeholder">Suodata vastaanottajia…</string>
+    <string name="messages_recipients_load_error">Vastaanottajalistaa ei saatu ladattua. Yritä uudelleen tai tarkista verkkosivut selaimessa.</string>
+    <string name="messages_subject_label">Otsikko</string>
+    <string name="messages_body_label">Viesti</string>
+    <string name="messages_validation_recipient">Valitse vähintään yksi vastaanottaja.</string>
+    <string name="messages_validation_subject">Syötä viestin otsikko.</string>
+    <string name="messages_validation_body">Kirjoita viestin sisältö.</string>
+    <string name="messages_sending">Lähetetään…</string>
+    <string name="messages_send_action">Lähetä viesti</string>
+    <plurals name="messages_count">
+        <item quantity="one">%1$d viesti</item>
+        <item quantity="other">%1$d viestiä</item>
+    </plurals>
+    <string name="messages_thread_default_title">Viestiketju</string>
+    <string name="messages_share_thread_cd">Jaa viestiketju</string>
+    <string name="messages_delete_thread_cd">Poista ketju</string>
+    <string name="messages_mass_thread_hint">Tiedoteviesti: vastaus aloittaa uuden yksityisen ketjun lähettäjän kanssa.</string>
+    <string name="messages_reply_placeholder">Kirjoita vastaus…</string>
+    <string name="messages_send_reply_cd">Lähetä vastaus</string>
+    <string name="messages_delete_dialog_title">Poista viestiketju?</string>
+    <string name="messages_delete_dialog_text">Poistetaanko viestiketju \"%1$s\"?</string>
+    <string name="messages_copy_message_cd">Kopioi viesti</string>
+    <string name="messages_copied_toast">Viesti kopioitu</string>
+    <string name="messages_share_message_cd">Jaa viesti</string>
+
+    <!-- Contacts & Discussions screens -->
+    <string name="contacts_empty_message">Päiväkoti- ja perhetietoja ei saatu ladattua. Tarkista tiedot verkkosivuilta selaimessa.</string>
+    <string name="contacts_address_label">Osoite</string>
+    <string name="contacts_manager_label">Johtaja: %1$s</string>
+    <string name="contacts_group_name">Ryhmä %1$s</string>
+    <string name="contacts_group_phone_label">Ryhmän puhelin</string>
+    <string name="contacts_child_placement">%1$s (sijoitus %2$s)</string>
+    <string name="contacts_guardians_title">Huoltajat ja lapsen tiedot</string>
+    <string name="contacts_guardians_title_child">Huoltajat ja lapsen tiedot · %1$s</string>
+    <string name="contacts_allergy_label">Allergiat / ruokavalio: %1$s</string>
+    <string name="contacts_edit_guardian_cd">Muokkaa huoltajan tietoja</string>
+    <string name="contacts_email_label">Sähköposti</string>
+    <string name="contacts_phone_label">Puhelin</string>
+    <string name="contacts_work_phone_label">Työpuhelin</string>
+    <string name="contacts_backups_title">Varahakijat</string>
+    <string name="contacts_backups_title_child">Varahakijat · %1$s</string>
+    <string name="contacts_backups_empty">Ei lisättyjä varahakijoita.</string>
+    <string name="contacts_edit_backup_cd">Muokkaa varahakijaa</string>
+    <string name="contacts_phone_number_label">Puhelinnumero</string>
+    <string name="contacts_work_phone_optional_label">Työpuhelin (valinnainen)</string>
+    <string name="contacts_street_label">Katuosoite</string>
+    <string name="contacts_postal_code_label">Postinumero</string>
+    <string name="contacts_city_label">Postitoimipaikka</string>
+    <string name="contacts_push_notifications">Push-ilmoitukset</string>
+    <string name="contacts_email_notifications">Sähköposti-ilmoitukset</string>
+    <string name="contacts_add_backup_title">Lisää varahakija</string>
+    <string name="contacts_first_name_label">Etunimi</string>
+    <string name="contacts_last_name_label">Sukunimi</string>
+    <string name="contacts_delete_backup_button">Poista varahakija</string>
+    <string name="contacts_delete_backup_title">Poista varahakija?</string>
+    <string name="contacts_delete_backup_confirm">Poistetaanko varahakija %1$s?</string>
+    <string name="discussions_empty_message">Keskusteluaikoja ei saatu ladattua tai niitä ei ole avoinna. Tarkista ja varaa ajat verkkosivuilta selaimessa.</string>
+    <string name="discussions_times_available">Aikoja varattavissa</string>
+    <string name="discussions_no_times_available">Ei varattavia aikoja</string>
+    <plurals name="discussions_active_bookings">
+        <item quantity="one">%1$d aktiivinen varaus</item>
+        <item quantity="other">%1$d aktiivista varausta</item>
+    </plurals>
+    <string name="discussions_no_active_bookings">Ei aktiivisia varauksia</string>
+    <string name="discussions_book_in_browser">Varaa keskusteluaika selaimessa</string>
+
+    <!-- Growth folder & VASU screens -->
+    <string name="growth_folder_empty">Kansiossa ei ole kuvia tai latauksessa tuli virhe. Tarkista tilanne verkkosivuilta selaimessa.</string>
+    <string name="growth_sort_newest">Uusin</string>
+    <string name="growth_sort_oldest">Vanhin</string>
+    <string name="growth_folders_empty">Kasvunkansion kansioita ei saatu ladattua. Tarkista tilanne verkkosivuilta selaimessa.</string>
+    <string name="growth_save_gallery_cd">Tallenna galleriaan</string>
+    <string name="growth_save_failed">Tallennus epäonnistui.</string>
+    <string name="growth_share_image_cd">Jaa kuva</string>
+    <string name="growth_share_failed">Kuvan jako epäonnistui.</string>
+    <string name="vasu_share_cd">Jaa VASU</string>
+    <string name="vasu_birth_date">Syntymäaika: %1$s</string>
+    <string name="vasu_guardians">Huoltajat: %1$s</string>
+    <string name="vasu_teachers">Opettaja: %1$s</string>
+    <string name="vasu_group_values_header">Ryhmän arvot:</string>
+    <string name="vasu_group_objectives_header">Ryhmän tavoitteet:</string>
+    <string name="vasu_values_header">Arvot:</string>
+    <string name="vasu_objectives_header">Tavoitteet:</string>
+    <string name="vasu_area_default_title">Osa-alue</string>
+    <string name="vasu_empty_message">Suunnitelmaa ei voitu ladata. Tarkista tiedot verkkosivuilta selaimessa.</string>
+    <string name="vasu_group_plan_title">Ryhmän varhaiskasvatussuunnitelma</string>
+    <string name="vasu_no_entries">Ei vielä merkintöjä.</string>
+    <string name="vasu_edit_in_browser">Muokkaa tai täytä havaintoja selaimessa</string>
+    <string name="vasu_section_copied">Osio kopioitu</string>
+    <string name="child_label_colon">Lapsi:</string>
+
+    <!-- Permissions & Settings screens -->
+    <string name="permissions_empty_message">Lupakysymyksiä ei näy tai latauksessa tuli virhe. Tarkista ja muokkaa luvat verkkosivuilta selaimessa.</string>
+    <string name="permissions_child_header">Lapsen luvat</string>
+    <string name="permissions_child_header_named">Lapsen luvat · %1$s</string>
+    <string name="permissions_parent_header">Huoltajan luvat</string>
+    <string name="permissions_edit_in_browser">Muokkaa lupia selaimessa</string>
+    <string name="permissions_status_approved">Hyväksytty</string>
+    <string name="permissions_status_denied">Ei sallittu</string>
+    <string name="permissions_status_unanswered">Vastaamatta</string>
+    <string name="settings_theme_title">Teema</string>
+    <string name="settings_theme_system">Järjestelmä</string>
+    <string name="settings_theme_light">Vaalea</string>
+    <string name="settings_theme_dark">Tumma</string>
+    <string name="settings_theme_amoled" translatable="false">AMOLED</string>
+    <string name="settings_templates_title">Vuoropohjat</string>
+    <string name="settings_hour_limit_title">Kuukauden tuntiraja</string>
+    <string name="settings_hour_limit_day_based_fallback">päiväperusteinen</string>
+    <string name="settings_hour_limit_day_based_info">DaisyFamilyn sopimus on päiväperusteinen (%1$s). Oma tuntiraja on käytettävissä vain seurantaan.</string>
+    <string name="settings_hour_limit_auto_info">Haettu automaattisesti DaisyFamilystä: %1$d h/kk. Voit halutessasi asettaa oman rajan.</string>
+    <string name="settings_hour_limit_default_info">Näyttää kalenterissa kuukauden hoitotuntien kertymäpalkin ja varoittaa rajan lähestyessä.</string>
+    <string name="settings_hour_limit_auto_value">Automaattinen (%1$d h)</string>
+    <string name="settings_hour_limit_auto">Automaattinen</string>
+    <string name="settings_hour_limit_custom_value">Muu (%1$d h)</string>
+    <string name="settings_hour_limit_custom">Muu raja</string>
+    <string name="settings_hour_limit_input_label">Oma raja (h/kk)</string>
+    <string name="settings_calendar_lock_title">Kalenteri &amp; lukitus</string>
+    <string name="settings_include_weekends_title">Huomioi viikonloput puuttuvissa</string>
+    <string name="settings_include_weekends_auto_sub">Päiväkodin viikonloppuaukiolon mukaan päällä automaattisesti</string>
+    <string name="settings_include_weekends_manual_sub">Sisällytä la–su puuttuviin vuoroihin ja kalenterin muistutuksiin</string>
+    <string name="settings_lock_cutoff_label">Lukituskellonaika:</string>
+    <string name="settings_meal_menu_title">Päiväkodin ruokalista</string>
+    <string name="settings_meal_menu_enable_title">Näytä hoitopäivän ruokalista</string>
+    <string name="settings_meal_menu_enable_sub">Näyttää hoitoajan pääruoat päiväkortissa ja koko päivän ateriat napauttamalla</string>
+    <string name="settings_meal_menu_demo_status">Demotilan esimerkkiruokalista (paikallinen)</string>
+    <string name="settings_meal_menu_custom_provider">oma linkki</string>
+    <string name="settings_meal_menu_days_count">%1$d pv</string>
+    <string name="settings_meal_menu_custom_active">Käytössä oma ruokalistalinkki</string>
+    <string name="settings_meal_menu_auto_source">Automaattinen lähde: %1$s (%2$s)</string>
+    <string name="settings_meal_menu_not_found_municipality">Kunnalle ei löytynyt ruokalistaa automaattisesti. Lisää Aromi- tai Jamix-linkki lisäasetuksista.</string>
+    <string name="settings_meal_menu_group_label">Ruokalistaryhmä:</string>
+    <string name="settings_advanced_title">Lisäasetukset</string>
+    <string name="settings_meal_menu_advanced_sub_on">Vapaapäivät mukana · oma linkki</string>
+    <string name="settings_meal_menu_advanced_sub_off">Vapaapäivät piilossa · oma linkki</string>
+    <string name="settings_advanced_hide_cd">Piilota lisäasetukset</string>
+    <string name="settings_advanced_show_cd">Näytä lisäasetukset</string>
+    <string name="settings_meal_menu_free_days_title">Näytä myös vapaapäivinä</string>
+    <string name="settings_meal_menu_free_days_sub">Kun pois päältä, ruokalista näkyy vain hoitopäivien korteissa</string>
+    <string name="settings_meal_menu_custom_url_override">Oma ruokalistalinkki (valinnainen yliajo)</string>
+    <string name="settings_meal_menu_custom_url_required">Aromi- tai Jamix-ruokalistan osoite</string>
+    <string name="settings_meal_menu_refresh_list">Päivitä lista</string>
+    <string name="settings_meal_menu_reset_auto">Palauta kunnan automaattinen lähde</string>
+    <string name="settings_notifications_title">Ilmoitukset &amp; muistutukset</string>
+    <string name="settings_bg_notifs_title">Taustailmoitukset käytössä</string>
+    <string name="settings_bg_notifs_on_sub">Sovellus tarkistaa päivitykset taustalla</string>
+    <string name="settings_bg_notifs_off_sub">Kaikki taustailmoitukset pois päältä</string>
+    <string name="settings_system_notifs_blocked">Ilmoitukset on estetty Androidin järjestelmäasetuksista.</string>
+    <string name="settings_notify_missing_title">Puuttuvat hoitovuorot</string>
+    <string name="settings_notify_missing_sub">Muistuttaa lukittuvista tyhjistä päivistä %1$d pv ennen lukitusta</string>
+    <string name="settings_remind_before_lock_label">Muistuta ennen lukitusta:</string>
+    <string name="settings_days_short">%1$d pv</string>
+    <string name="settings_notify_messages_title">Uudet viestit</string>
+    <string name="settings_notify_messages_sub">Ilmoita lukemattomista viestiketjuista</string>
+    <string name="settings_notify_bulletins_title">Päiväkodin ilmoitukset</string>
+    <string name="settings_notify_bulletins_sub">Ilmoita uusista ilmoitustaulun tiedotteista</string>
+    <string name="settings_notify_permissions_sub">Ilmoita vastaamattomista lupakysymyksistä</string>
+    <string name="settings_notify_discussions_sub">Ilmoita kun uusia keskusteluaikoja avautuu</string>
+    <string name="settings_window_always">Aina</string>
+    <string name="settings_schedule_title">Ajoitus &amp; testaus</string>
+    <string name="settings_schedule_summary">Ikkuna %1$s · väli %2$d h</string>
+    <string name="settings_schedule_hide_cd">Piilota ajoitus ja testaus</string>
+    <string name="settings_schedule_show_cd">Näytä ajoitus ja testaus</string>
+    <string name="settings_notif_window_label">Ilmoitusikkuna (hiljaiset tunnit):</string>
+    <string name="settings_check_interval_label">Tarkistusväli:</string>
+    <string name="settings_bg_schedule_note">Taustahaut ajoitetaan satunnaisesti virka-aikaan aamupäivään ja alkuiltaan (ei yöaikaan). Yhteysvirheistä lähetetään ilmoitus.</string>
+    <string name="settings_test_notification">Testaa ilmoitus</string>
+    <string name="settings_account_title">Tili</string>
+    <string name="settings_demo_subtitle">Paikallinen esimerkkidata · ei yhteyttä DaisyFamilyyn</string>
+    <string name="settings_open_daisy_browser">Avaa DaisyFamily selaimessa</string>
+    <string name="settings_change_password_browser">Vaihda DaisyFamily-salasana (selaimessa)</string>
+    <string name="settings_exit_demo">Poistu demotilasta</string>
+    <string name="settings_logout_switch">Kirjaudu ulos / vaihda tili</string>
+    <string name="settings_clear_all_data">Tyhjennä kaikki sovelluksen tiedot</string>
+    <string name="settings_about_title">Tietoja &amp; läpinäkyvyys</string>
+    <string name="settings_about_disclaimer">Kaunokki on epävirallinen kolmannen osapuolen sovellus, eikä sillä ole yhteyttä DaisyFamily-palveluun tai kuntiin. Tarkista kriittiset varaukset ja luvat tarvittaessa selaimella.</string>
+    <string name="settings_public_source">Julkinen lähdekoodi (GitHub)</string>
+    <string name="settings_contact_report">Ota yhteyttä / ilmoita ongelmasta</string>
+    <string name="settings_exit_demo_dialog_title">Poistu demotilasta?</string>
+    <string name="settings_logout_dialog_title">Kirjaudu ulos?</string>
+    <string name="settings_exit_demo_dialog_text">Demotilan paikalliset muutokset ja asetuskokeilut nollataan ja palataan kirjautumisnäkymään.</string>
+    <string name="settings_logout_dialog_text">Käyttäjätunnus, salasana, istunto, salattu välimuisti, tilapäiset liitteet ja taustamuistutukset poistetaan tältä laitteelta. Kunta ja sovelluksen perusasetukset (teema, vuoropohjat) säilyvät.</string>
+    <string name="settings_exit_demo_confirm">Poistu</string>
+    <string name="settings_logout_confirm">Kirjaudu ulos</string>
+    <string name="settings_clear_all_dialog_title">Tyhjennä kaikki tiedot?</string>
+    <string name="settings_clear_all_dialog_text">Kaikki tallennetut tunnukset, kunta, asetukset, vuoropohjat, salattu välimuisti, salausavain, tilapäiset liitteet ja taustamuistutukset poistetaan tältä laitteelta pysyvästi.</string>
+
+    <!-- Months & date/time helpers (Phase 4) -->
+    <string name="month_jan">Tammikuu</string>
+    <string name="month_feb">Helmikuu</string>
+    <string name="month_mar">Maaliskuu</string>
+    <string name="month_apr">Huhtikuu</string>
+    <string name="month_may">Toukokuu</string>
+    <string name="month_jun">Kesäkuu</string>
+    <string name="month_jul">Heinäkuu</string>
+    <string name="month_aug">Elokuu</string>
+    <string name="month_sep">Syyskuu</string>
+    <string name="month_oct">Lokakuu</string>
+    <string name="month_nov">Marraskuu</string>
+    <string name="month_dec">Joulukuu</string>
+    <string name="label_backup_person_fallback">Varahakija</string>
+    <string name="error_with_website_hint">%1$s Tarkista tilanne verkkosivuilta selaimessa.</string>
+    <string name="lock_duration_days_hours">%1$d pv %2$d h päästä</string>
+    <string name="lock_duration_days">%1$d pv päästä</string>
+    <string name="lock_duration_hours_mins">%1$d h %2$d min päästä</string>
+    <string name="lock_duration_hours">%1$d h päästä</string>
+    <string name="lock_duration_mins">%1$d min päästä</string>
+    <string name="lock_duration_under_minute">alle minuutissa</string>
+    <string name="lock_countdown_in">Lukittuu %1$s</string>
+    <string name="validation_check_times">Tarkista kellonajat</string>
+    <string name="validation_multi_night_rtc_only">Usean yön hoito on käytettävissä vain vuorohoidossa</string>
+    <string name="validation_same_start_end">Alku- ja loppuaika eivät voi olla samat</string>
+    <string name="validation_end_before_start">Hoitoaika ei voi päättyä ennen alkamisaikaa</string>
+    <string name="validation_min_duration">Hoitoajan keston on oltava vähintään 15 min</string>
+
+    <!-- Calendar domain helper -->
+    <string name="copy_skip_prev_week_empty">Ed. viikko tyhjä</string>
+    <string name="copy_skip_weeks_ago_empty">%1$d vk sitten tyhjä</string>
+    <string name="copy_skip_weekend">Viikonloppu</string>
+    <string name="overnight_preview_more_days"> (+%1$d pv)</string>
+    <plurals name="overnight_preview_streak">
+        <item quantity="one">Yövuoroputki (%1$d yö → %2$d pv): %3$s%4$s</item>
+        <item quantity="other">Yövuoroputki (%1$d yötä → %2$d pv): %3$s%4$s</item>
+    </plurals>
+    <string name="overnight_preview_multi_night">Usean yön hoito: %1$s%2$s</string>
+    <string name="overnight_preview_split">Yön yli (pilkotaan automaattisesti): %1$s</string>
+    <string name="overnight_preview_midnight">Päättyy keskiyöhön: %1$s</string>
+    <string name="placement_warn_no_weekend_multi">Huom: %1$s – sijoituksessa ei ole viikonloppuhoitoa.</string>
+    <string name="placement_warn_no_weekend_single">Päiväkodin tiedoissa ei ole viikonloppuhoitoa. Tallennus on silti sallittu.</string>
+    <string name="placement_warn_no_rtc_multi">Huom: %1$s – sijoitus ei ole ympärivuorokautista vuorohoitoa.</string>
+    <string name="placement_warn_outside_open_single">Valittu aika ylittää päiväkodin ilmoitetun aukiolon (%1$s). Tallennus on silti sallittu.</string>
+    <string name="placement_warn_outside_open_multi_same">Aukioloajan (%1$s) ulkopuolella: %2$s.</string>
+    <string name="placement_warn_outside_open_multi_diff">Ilmoitetun aukioloajan ulkopuolella: %1$s.</string>
+
+    <!-- ViewModel toasts, labels & validation -->
+    <string name="label_all_children">Kaikki lapset</string>
+    <string name="login_err_missing_site">Syötä kunnan nimi tai DaisyFamily-osoite.</string>
+    <string name="login_err_missing_credentials">Syötä sekä käyttäjätunnus että salasana.</string>
+    <string name="toast_logged_in">Kirjauduttu: %1$s</string>
+    <string name="toast_demo_active">Demotila käytössä – kaikki muutokset pysyvät paikallisina</string>
+    <string name="toast_demo_reset">Demotilan muutokset nollattu</string>
+    <string name="toast_logged_out">Kirjauduttu ulos</string>
+    <string name="toast_all_data_cleared">Kaikki sovelluksen tiedot tyhjennetty</string>
+    <string name="toast_check_website_default">Tarkista tilanne ja toiminnot verkkosivuilta selaimessa.</string>
+    <string name="toast_check_website_prefixed">%1$s. Tarkista tilanne ja toiminnot verkkosivuilta selaimessa.</string>
+    <string name="toast_opening_attachment">Avataan liite: %1$s</string>
+    <string name="toast_attachment_direct_failed">Liitteen avaus ei onnistu suoraan</string>
+    <string name="toast_downloading_attachment">Ladataan liite: %1$s</string>
+    <string name="toast_all_messages_read">Kaikki viestit merkitty luetuiksi</string>
+    <string name="demo_guardian_name">Demo Huoltaja</string>
+    <string name="toast_message_sent_demo">Viesti lähetetty (demo)</string>
+    <string name="toast_message_sent">Viesti lähetetty</string>
+    <string name="messages_reply_subject_prefix">Vastaus: %1$s</string>
+    <string name="toast_reply_new_thread_demo">Vastaus lähetetty uuteen ketjuun (demo)</string>
+    <string name="toast_reply_sent_demo">Vastaus lähetetty (demo)</string>
+    <string name="toast_reply_new_thread">Vastaus lähetetty uuteen ketjuun</string>
+    <string name="toast_reply_sent">Vastaus lähetetty</string>
+    <string name="toast_thread_deleted_demo">Viestiketju poistettu (demo)</string>
+    <string name="toast_thread_deleted">Viestiketju poistettu</string>
+    <string name="toast_bulletins_minimized">Ilmoitukset pienennetty</string>
+    <string name="toast_guardian_saved_demo">Huoltajan tiedot tallennettu (demo)</string>
+    <string name="toast_backup_saved_demo">Varahakija tallennettu (demo)</string>
+    <string name="toast_backup_deleted_demo">Varahakija poistettu (demo)</string>
+    <string name="toast_overnight_locked_conflict">Päivä %1$s on lukittu – yön yli -vuoroa ei voitu tallentaa.</string>
+    <plurals name="batch_label_nights">
+        <item quantity="one">%1$d yö · %2$s–%3$s</item>
+        <item quantity="other">%1$d yötä · %2$s–%3$s</item>
+    </plurals>
+    <string name="batch_label_single_overnight">%1$s · %2$s–%3$s (yön yli)</string>
+    <string name="batch_label_multi_days_time">%1$d pv · %2$s–%3$s</string>
+    <string name="toast_no_empty_entries">Valituilla päivillä ei ole tyhjiä merkintöjä.</string>
+    <string name="batch_label_single_status">%1$s · %2$s</string>
+    <string name="batch_label_multi_status">%1$d pv · %2$s</string>
+    <string name="toast_already_sick_period">Merkitty jo sairaaksi.</string>
+    <string name="toast_already_absent_period">Merkitty jo poissaolevaksi.</string>
+    <string name="status_marked_sick_date">Merkitty sairaaksi (%1$s)</string>
+    <string name="status_marked_absent_date">Merkitty poissaolevaksi (%1$s)</string>
+    <string name="toast_demo_suffix">%1$s (demo)</string>
+    <string name="toast_overnight_deleted">Yövuoro poistettu (%1$s %2$s &amp; %3$s)</string>
+    <string name="toast_entry_deleted">Merkintä poistettu (%1$s %2$s)</string>
+    <string name="toast_no_days_to_copy">Ei kopioitavia päiviä.</string>
+    <string name="batch_copy_single_week_multi_child">Kopioitu viikko (%1$d hoito-, %2$d vapaamerkintää)</string>
+    <string name="batch_copy_multi_weeks_multi_child">Kopioitu %1$d viikolle (%2$d hoito-, %3$d vapaamerkintää)</string>
+    <string name="batch_copy_single_week_single_child">Kopioitu viikko (%1$d hoitopv, %2$d vapaa)</string>
+    <string name="batch_copy_multi_weeks_single_child">Kopioitu %1$d viikolle (%2$d hoitopv, %3$d vapaa)</string>
+    <string name="toast_pending_save_dismissed">Odottava tallennus hylätty</string>
+    <string name="toast_saved_demo">Tallennettu (demo): %1$s</string>
+    <string name="toast_save_failed_kept">Tallennus ei onnistunut – valinnat pidettiin tallessa. Tarkista verkkosivuilta selaimessa.</string>
+    <string name="toast_selected_child">Valittu: %1$s</string>
+    <string name="toast_custom_hour_limit_set">Oma tuntiraja asetettu: %1$d h/kk</string>
+    <string name="toast_auto_hour_limit_set">Käytetään DaisyFamilyn automaattista tuntirajaa</string>
+    <string name="toast_bg_notifs_enabled">Taustailmoitukset käytössä</string>
+    <string name="toast_bg_notifs_disabled">Taustailmoitukset pois päältä</string>
+    <string name="notif_window_no_quiet_hours">ei hiljaisia tunteja (päivähaut)</string>
+    <string name="notif_window_clock_range">klo %1$02d–%2$02d</string>
+    <string name="toast_notif_window_set">Ilmoitusikkuna: %1$s</string>
+    <string name="toast_missing_reminder_days_set">Vuoromuistutus %1$d pv ennen lukittumista</string>
+    <string name="toast_lock_cutoff_set">Lukitusaika asetettu: klo %1$s</string>
+    <string name="toast_template_added_demo">Vuoropohja lisätty (demo)</string>
+    <string name="toast_template_updated_demo">Vuoropohja päivitetty (demo)</string>
+    <string name="toast_template_added">Vuoropohja lisätty</string>
+    <string name="toast_template_updated">Vuoropohja päivitetty</string>
+    <string name="toast_template_deleted_demo">Vuoropohja poistettu (demo)</string>
+    <string name="toast_template_deleted">Vuoropohja poistettu</string>
+    <string name="notif_detail_locks_at_lower">lukittuu %1$s</string>
+    <string name="notif_detail_in_lock_window">lukittuvalla jaksolla</string>
+    <plurals name="notif_test_missing_days">
+        <item quantity="one">%1$d päivältä puuttuu hoitovuoro (%2$s).</item>
+        <item quantity="other">%1$d päivältä puuttuu hoitovuoro (%2$s).</item>
+    </plurals>
+    <plurals name="notif_test_missing_weekdays">
+        <item quantity="one">%1$d arkipäivältä puuttuu hoitovuoro (%2$s).</item>
+        <item quantity="other">%1$d arkipäivältä puuttuu hoitovuoro (%2$s).</item>
+    </plurals>
+    <string name="notif_test_all_marked">Kaikki lukittuvan jakson päivät on merkitty. Lukemattomia viestejä: %1$d.</string>
+    <string name="notif_test_title_demo">Kaunokki (Demotila) – tilannekatsaus</string>
+    <string name="notif_test_title">Kaunokki – tilannekatsaus</string>
+    <string name="toast_test_notif_sent">Testi-ilmoitus lähetetty</string>
+    <string name="toast_meal_menu_enabled">Ruokalista otettu käyttöön</string>
+    <string name="toast_meal_menu_disabled">Ruokalista pois käytöstä</string>
+    <string name="toast_meal_menu_auto_restored">Käytetään kunnan automaattista ruokalistalähdettä</string>
+    <string name="toast_meal_menu_url_saved">Ruokalistalinkki tallennettu</string>
+    <string name="meal_menu_err_no_auto_url">Kunnalle ei ole automaattista ruokalistalinkkiä. Lisää osoite asetuksissa.</string>
+    <string name="meal_menu_err_fetch_failed">Ruokalistan haku epäonnistui.</string>
+
+    <!-- Background reminder worker & notifications -->
+    <string name="notif_missing_title">Hoitovuoroja puuttuu</string>
+    <plurals name="notif_missing_days_body">
+        <item quantity="one">%1$d päivältä puuttuu hoitovaraus tai vapaa (%2$s).</item>
+        <item quantity="other">%1$d päivältä puuttuu hoitovaraus tai vapaa (%2$s).</item>
+    </plurals>
+    <plurals name="notif_missing_weekdays_body">
+        <item quantity="one">%1$d arkipäivältä puuttuu hoitovaraus tai vapaa (%2$s).</item>
+        <item quantity="other">%1$d arkipäivältä puuttuu hoitovaraus tai vapaa (%2$s).</item>
+    </plurals>
+    <string name="notif_conn_err_title">Yhteys DaisyFamilyyn epäonnistui</string>
+    <string name="notif_unread_messages_title">Uusia viestejä</string>
+    <plurals name="notif_unread_messages_body">
+        <item quantity="one">Sinulla on %1$d lukematon viestiketju DaisyFamilyssä.</item>
+        <item quantity="other">Sinulla on %1$d lukematonta viestiketjua DaisyFamilyssä.</item>
+    </plurals>
+    <string name="notif_permissions_title">Vastaamattomia lupia</string>
+    <plurals name="notif_permissions_body">
+        <item quantity="one">%1$d lupa tai suostumus odottaa vastausta.</item>
+        <item quantity="other">%1$d lupaa tai suostumusta odottaa vastausta.</item>
+    </plurals>
+    <string name="notif_discussions_title">Keskusteluaikoja avautunut</string>
+    <plurals name="notif_discussions_body">
+        <item quantity="one">Päiväkodilla on %1$d varattava keskusteluaika.</item>
+        <item quantity="other">Päiväkodilla on %1$d varattavaa keskusteluaikaa.</item>
+    </plurals>
+    <string name="notif_bulletins_title">Uusi ilmoitus päiväkodilta</string>
+    <plurals name="notif_bulletins_body">
+        <item quantity="one">Päiväkodilta on uusi ilmoitus.</item>
+        <item quantity="other">%1$d uutta ilmoitusta päiväkodilta.</item>
+    </plurals>
+    <string name="conn_err_auth_403">DaisyFamily esti pääsyn (HTTP 403). Taustahaku on keskeytetty, kunnes kirjaudut sovellukseen uudelleen. Tarkista tilanne verkkosivuilta.</string>
+    <string name="conn_err_auth_password">Kirjautuminen epäonnistui: salasana on saattanut vaihtua tai salasanakirjautuminen on poistettu käytöstä. Taustahaku on keskeytetty, kunnes kirjaudut sovellukseen uudelleen.</string>
+    <string name="conn_err_auth_session">Istunnon uusiminen epäonnistui (%1$s). Taustahaku on keskeytetty, kunnes avaat sovelluksen ja kirjaudut uudelleen.</string>
+    <string name="conn_err_auth_detail">Kirjautuminen epäonnistui: %1$s. Taustahaku on keskeytetty, kunnes kirjaudut sovellukseen uudelleen.</string>
+    <string name="conn_err_auth_generic">Kirjautuminen DaisyFamilyyn epäonnistui. Taustahaku on keskeytetty, kunnes kirjaudut sovellukseen uudelleen.</string>
+    <string name="conn_err_http_403">Sivusto esti sovelluksen yhteydenoton (HTTP 403). Palvelun suojaus saattaa estää käytön – tarkista verkkosivut selaimessa.</string>
+    <string name="conn_err_http_429">Palvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritetään myöhemmin uudelleen.</string>
+    <string name="conn_err_http_not_found">DaisyFamily-rajapinnan osoite on saattanut muuttua (HTTP %1$d). Tarkista verkkosivut selaimessa.</string>
+    <string name="conn_err_http_5xx">Kunnan DaisyFamily-palvelimella on häiriö tai huoltokatko (HTTP %1$d). Tarkista tilanne tarvittaessa verkkosivuilta.</string>
+    <string name="conn_err_unreachable">Palvelimeen ei saatu yhteyttä – verkkoyhteys katkesi tai kunnan osoitetta ei löytynyt.</string>
+    <string name="conn_err_timeout">DaisyFamily-palvelin ei vastannut ajoissa (yhteys aikakatkaistiin).</string>
+    <string name="conn_err_ssl">Suojatun HTTPS-yhteyden muodostaminen epäonnistui (varmenne- tai salausvirhe).</string>
+    <string name="conn_err_unexpected_format">Palvelimen vastaus oli odottamattomassa muodossa (rajapinta on saattanut muuttua). Tarkista verkkosivut selaimessa.</string>
+    <string name="conn_err_detail">Yhteydenotto epäonnistui: %1$s. Tarkista tilanne verkkosivuilta selaimessa.</string>
+    <string name="conn_err_unknown">Yhteydenotto DaisyFamilyyn epäonnistui tuntemattomasta syystä. Tarkista verkkosivut selaimessa.</string>
+    <string name="notif_channel_reminders_name">Hoitovuoromuistutukset</string>
+    <string name="notif_channel_reminders_desc">Ilmoitukset puuttuvista hoitovarauksista ja vapaista</string>
+    <string name="notif_channel_updates_name">Viestit, ilmoitukset ja luvat</string>
+    <string name="notif_channel_updates_desc">Ilmoitukset uusista viesteistä, ilmoitustaulusta, luvista, keskusteluajoista ja yhteysvirheistä</string>
+
+    <!-- API client errors & confirmations -->
+    <string name="error_unknown">tuntematon virhe</string>
+    <string name="error_check_network">tarkista verkkoyhteys</string>
+    <string name="api_err_no_session">Ei aktiivista istuntoa.</string>
+    <string name="api_err_missing_creds">Kirjautumistiedot puuttuvat.</string>
+    <string name="api_err_response_too_large">Palvelimen vastaus on liian suuri.</string>
+    <string name="api_err_https_only">Vain suojattu HTTPS-yhteys on sallittu.</string>
+    <string name="api_err_rate_limit">Palvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritä uudelleen noin %1$s kuluttua.</string>
+    <string name="api_err_wrong_credentials">Väärä käyttäjätunnus tai salasana.</string>
+    <string name="api_err_http_generic">Palvelin vastasi virheellä (HTTP %1$d).</string>
+    <string name="api_err_not_daisy">Osoite ei vastaa DaisyFamily-rajapinnalta. Tarkista paikkakunta.</string>
+    <string name="api_err_no_session_returned">Kirjautuminen ei palauttanut istuntotietoja.</string>
+    <string name="api_err_host_not_found">Osoitetta %1$s ei löytynyt. Tarkista paikkakunta tai verkkoyhteys.</string>
+    <string name="api_err_connection">Yhteysvirhe: %1$s</string>
+    <string name="api_err_operation_failed">Toiminto epäonnistui.</string>
+    <string name="api_err_code">Virhekoodi %1$d</string>
+    <string name="api_err_session_expired_401">Istunto vanhentui (HTTP 401).</string>
+    <string name="api_err_forbidden_403">Pääsy estyi tai istunto vanhentui (HTTP 403).</string>
+    <string name="api_err_server_http_detail">Palvelinvirhe HTTP %1$d (%2$s): %3$s</string>
+    <string name="api_err_server_http">Palvelinvirhe HTTP %1$d (%2$s)</string>
+    <string name="api_err_server_unreachable">Palvelimeen ei saada yhteyttä. Tarkista verkkoyhteys.</string>
+    <string name="api_err_network">Verkkovirhe: %1$s</string>
+    <string name="api_err_parse_children">Lasten tietojen jäsennys epäonnistui: %1$s</string>
+    <string name="api_err_parse_calendar">Kalenterin jäsennys epäonnistui: %1$s</string>
+    <string name="api_err_no_days_to_save">Ei tallennettavia päiviä.</string>
+    <string name="api_err_no_child_id">Lapsen tunnistetta ei löytynyt.</string>
+    <plurals name="api_save_multi_child_suffix">
+        <item quantity="one"> (%1$d lapsi)</item>
+        <item quantity="other"> (%1$d lasta)</item>
+    </plurals>
+    <string name="api_save_sick_single">Merkitty sairaaksi (%1$s)%2$s</string>
+    <string name="api_save_sick_multi">Merkitty sairaaksi %1$d pv%2$s</string>
+    <string name="api_save_care_and_free">Tallennettu %1$d hoitopäivää ja %2$d vapaata%3$s</string>
+    <string name="api_save_free_multi">Merkitty vapaaksi %1$d pv%2$s</string>
+    <string name="api_save_single_time">Tallennettu %1$s–%2$s</string>
+    <string name="api_save_care_multi">Tallennettu hoitoajat %1$d pv%2$s</string>
+    <string name="api_err_save_failed">Tallennus ei onnistunut: %1$s</string>
+    <string name="api_err_save_response">Tallennusvastauksen käsittely epäonnistui: %1$s</string>
+    <string name="api_err_no_days_to_delete">Ei poistettavia päiviä.</string>
+    <string name="api_delete_multi_days">Poistettu merkinnät (%1$d pv)</string>
+    <string name="api_err_delete_failed">Poisto ei onnistunut: %1$s</string>
+    <string name="api_err_delete_response">Poistovastauksen käsittely epäonnistui: %1$s</string>
+    <string name="api_err_parse_summary">Kuukausikoosteen luku epäonnistui: %1$s</string>
+    <string name="api_err_parse_stats">Tilastojen luku epäonnistui: %1$s</string>
+    <string name="api_err_parse_bulletins">Ilmoitusten luku epäonnistui: %1$s</string>
+    <string name="messages_no_subject">(Ei otsikkoa)</string>
+    <string name="api_err_parse_messages">Viestilistan luku epäonnistui: %1$s</string>
+    <string name="messages_attachment_fallback">Liite %1$d</string>
+    <string name="api_err_parse_thread">Viestiketjun luku epäonnistui: %1$s</string>
+    <string name="api_err_parse_recipients">Vastaanottajalistan luku epäonnistui: %1$s</string>
+    <string name="api_err_send_message">Viestin lähetys epäonnistui: %1$s</string>
+    <string name="api_err_reply_empty">Kirjoita vastauksen sisältö.</string>
+    <string name="api_err_send_reply">Vastauksen lähetys epäonnistui: %1$s</string>
+    <string name="api_err_parse_centres">Päiväkotitietojen luku epäonnistui: %1$s</string>
+    <string name="api_err_parse_discussions">Keskusteluaikojen luku epäonnistui: %1$s</string>
+    <string name="api_err_parse_growth">Kasvunkansion luku epäonnistui: %1$s</string>
+    <string name="api_err_parse_folder_images">Kansion kuvien luku epäonnistui: %1$s</string>
+    <string name="vasu_role_guardian">Huoltaja: %1$s</string>
+    <string name="vasu_role_staff">Henkilökunta: %1$s</string>
+    <string name="vasu_role_child">Lapsi: %1$s</string>
+    <string name="vasu_prep_default_title">Keskustelun valmistavat havainnot</string>
+    <string name="vasu_discussion_default_title">Keskustelu</string>
+    <string name="api_err_parse_vasu">Varhaiskasvatussuunnitelman luku epäonnistui: %1$s</string>
+    <string name="api_err_parse_child_profile">Lapsen tietojen luku epäonnistui: %1$s</string>
+    <string name="api_guardian_saved">Huoltajan tiedot tallennettu</string>
+    <string name="api_err_save_generic">Tallennus epäonnistui: %1$s</string>
+    <string name="api_err_response_parse">Vastauksen käsittely epäonnistui: %1$s</string>
+    <string name="api_err_backup_add">Varahakijan lisäys epäonnistui: %1$s</string>
+    <string name="api_backup_added">Varahakija lisätty (%1$s)</string>
+    <string name="api_err_backup_update">Varahakijan päivitys epäonnistui: %1$s</string>
+    <string name="api_backup_updated">Varahakijan tiedot päivitetty</string>
+    <string name="api_err_backup_delete">Varahakijan poisto epäonnistui: %1$s</string>
+    <string name="api_backup_deleted">Varahakija poistettu</string>
+
+    <!-- Meal menu client & presets errors -->
+    <string name="meal_err_url_missing">Ruokalistan osoite puuttuu.</string>
+    <string name="meal_err_url_invalid">Virheellinen ruokalistan osoite.</string>
+    <string name="meal_err_aromi_no_group">Aromi-ruokailijaryhmää ei löytynyt osoitteesta. Kokeile liittää suora Restaurant.aspx- tai Rss.aspx-osoite.</string>
+    <string name="meal_err_aromi_empty">Aromi-ruokalistaa ei saatu ladattua tälle tai seuraavalle viikolle.</string>
+    <string name="meal_err_jamix_missing_kitchen">Jamix-linkistä puuttuu päiväkodin keittiötunnus (k=…). Valitse ensin oma päiväkoti Jamixissa ja kopioi osoite.</string>
+    <string name="meal_err_jamix_empty">Jamix-ruokalista oli tyhjä.</string>
+    <string name="meal_err_jamix_no_types">Jamix-vastauksesta puuttuu menuTypes-lista.</string>
+    <string name="meal_err_jamix_type_not_found">Jamix-ruokalistatyyppiä ei löytynyt.</string>
+    <string name="meal_err_jamix_no_meals">Jamix-ruokalistalta ei löytynyt aterioita.</string>
+    <string name="meal_jamix_default_name">Jamix-ruokalista</string>
+    <string name="meal_err_https_only">Ruokalistan osoitteen on oltava HTTPS-osoite.</string>
+    <string name="meal_err_redirect_https">Ruokalistan uudelleenohjaus ei käyttänyt HTTPS-yhteyttä.</string>
+    <string name="meal_err_rate_limit_wait">Ruokalistapalvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritä uudelleen noin %1$s kuluttua.</string>
+    <string name="meal_err_rate_limit">Ruokalistapalvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritä myöhemmin uudelleen.</string>
+    <string name="meal_err_http">Ruokalistapalvelin vastasi virheellä HTTP %1$d.</string>
+    <string name="meal_err_too_large">Ruokalistapalvelimen vastaus ylitti kokorajan (2 Mt).</string>
+    <string name="meal_err_too_many_redirects">Ruokalistan uudelleenohjauksia oli liikaa.</string>
+    <string name="presets_err_https_only">Kuntalistan osoitteen on oltava HTTPS-osoite.</string>
+    <string name="presets_err_redirect_https">Kuntalistan uudelleenohjaus ei käyttänyt HTTPS-yhteyttä.</string>
+    <string name="presets_err_rate_limit_wait">Kuntalistan palvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritä uudelleen noin %1$s kuluttua.</string>
+    <string name="presets_err_rate_limit">Kuntalistan palvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritä myöhemmin uudelleen.</string>
+    <string name="presets_err_http">Kuntalistan palvelin vastasi virheellä HTTP %1$d.</string>
+    <string name="presets_err_too_large">Kuntalistan JSON-tiedosto ylitti kokorajan (256 kt).</string>
+    <string name="presets_err_empty">Kuntalistan JSON ei sisältänyt yhtään kelvollista kuntaa.</string>
+    <string name="presets_err_too_many_redirects">Kuntalistan uudelleenohjauksia oli liikaa.</string>
+    <string name="presets_err_missing_list">JSON-tiedostosta puuttuu presets-lista.</string>
+
+    <!-- Helpers, store defaults & contact -->
+    <string name="attachment_err_decode">Liitetiedostoa ei voitu purkaa</string>
+    <string name="attachment_open_or_share">Avaa tai jaa: %1$s</string>
+    <string name="attachment_err_no_app">Laitteella ei ole sovellusta tiedostotyypille (%1$s)</string>
+    <string name="attachment_err_open">Liitteen avaus epäonnistui: %1$s</string>
+    <string name="share_err_compress">Kuvan pakkaus epäonnistui.</string>
+    <string name="share_err_legacy_android">Käytä Android 8–9 -laitteella Jaa-painiketta kuvan tallentamiseen.</string>
+    <string name="share_err_gallery_create">Kuvatiedoston luonti galleriaan epäonnistui.</string>
+    <string name="share_err_gallery_write">Galleriaan kirjoitus epäonnistui.</string>
+    <string name="share_saved_to_gallery">Tallennettu kansioon Kuvat/Kaunokki</string>
+    <string name="template_default_morning">Aamu</string>
+    <string name="template_default_day">Päivä</string>
+    <string name="template_default_evening">Ilta</string>
+    <string name="contact_email_subject">Kaunokki – yhteydenotto</string>
+</resources>

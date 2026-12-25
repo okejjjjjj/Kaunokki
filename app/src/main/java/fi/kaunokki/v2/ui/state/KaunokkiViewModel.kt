@@ -57,12 +57,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
-import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import fi.kaunokki.v2.data.KaunokkiStrings
+import fi.kaunokki.v2.R
 
 enum class MainTab { CALENDAR, BULLETINS, MESSAGES, MORE }
 
-enum class MoreSection { HUB, CONTACTS, DISCUSSIONS, GROWTH_FOLDER, VASU, PERMISSIONS, SETTINGS }
+enum class MoreSection { HUB, CONTACTS, DISCUSSIONS, GROWTH_FOLDER, VASU, PERMISSIONS }
 
 @Immutable
 data class CopyWeekPreviewItem(
@@ -164,12 +168,7 @@ data class KaunokkiUiState(
     val mealMenuBundle: MealMenuBundle? = null,
     val mealMenuLoading: Boolean = false,
     val mealMenuError: String? = null,
-    val mealMenuPresetsJsonUrl: String = "",
-    val mealMenuRemotePresetCount: Int = 0,
-    val mealMenuPresetsUpdated: String = "",
-    val mealMenuPresetsLastFetchMs: Long = 0L,
-    val mealMenuPresetsLoading: Boolean = false,
-    val mealMenuPresetsStatus: String? = null
+    val mealMenuRemotePresetCount: Int = 0
 ) {
     val activeChild: ChildInfo?
         get() = children.firstOrNull { it.id == selectedChildId } ?: children.firstOrNull()
@@ -189,7 +188,7 @@ data class KaunokkiUiState(
 
     val activeChildLabel: String
         get() = when {
-            selectedChildId.isBlank() && showChildSwitcher -> "Kaikki lapset"
+            selectedChildId.isBlank() && showChildSwitcher -> KaunokkiStrings.get(R.string.label_all_children)
             else -> activeChild?.displayName ?: ""
         }
 
@@ -227,6 +226,8 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
 
     val store = KaunokkiStore(application)
     private val cache = KaunokkiCache(application)
+    private val cacheWriteQueue = Channel<() -> Unit>(Channel.UNLIMITED)
+    private val cacheWriteMutex = Mutex()
 
     private var pendingNotificationTarget: String? = null
     private var activeThreadJob: Job? = null
@@ -265,15 +266,20 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             mealMenuEnabled = store.isMealMenuEnabled(),
             mealMenuCustomUrl = store.getMealMenuCustomUrl(),
             mealMenuOptionId = store.getMealMenuOptionId(),
-            mealMenuShowOnFreeDays = store.isMealMenuShowOnFreeDays(),
-            mealMenuPresetsJsonUrl = store.getMealMenuPresetsJsonUrl(),
-            mealMenuPresetsUpdated = store.getMealMenuPresetsUpdated(),
-            mealMenuPresetsLastFetchMs = store.getMealMenuPresetsLastFetchMs()
+            mealMenuShowOnFreeDays = store.isMealMenuShowOnFreeDays()
         )
     )
     val ui: StateFlow<KaunokkiUiState> = _ui.asStateFlow()
 
     init {
+        KaunokkiStrings.init(application)
+        viewModelScope.launch(Dispatchers.IO) {
+            for (task in cacheWriteQueue) {
+                cacheWriteMutex.withLock {
+                    runCatching { task() }
+                }
+            }
+        }
         hydrateFromOfflineCacheThenSync()
     }
 
@@ -360,6 +366,11 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
      * Yhtenäinen API-kutsuapuri: ajaa pyynnön Dispatchers.IO-säikeellä ja käsittelee
      * AuthError / Failure / Ok -haarat yhdenmukaisesti ilman toistoa.
      */
+    private fun pauseBackgroundSyncOnAuthError() {
+        store.saveBgAuthPaused(true)
+        ReminderWorker.cancelScheduled(getApplication())
+    }
+
     private fun <T> runApiCall(
         onStart: (() -> Unit)? = null,
         call: () -> ApiResult<T>,
@@ -367,13 +378,17 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         onAuthError: ((String) -> Unit)? = null,
         onFailure: ((String) -> Unit)? = null,
         recordFailure: Boolean = true,
-        toastOnFailure: Boolean = false
+        toastOnFailure: Boolean = false,
+        pauseBgOnAuthError: Boolean = true
     ): Job {
         onStart?.invoke()
         return viewModelScope.launch {
             when (val res = withContext(Dispatchers.IO) { call() }) {
                 is ApiResult.Ok -> onSuccess(res.data)
                 is ApiResult.AuthError -> {
+                    if (pauseBgOnAuthError) {
+                        pauseBackgroundSyncOnAuthError()
+                    }
                     if (onAuthError != null) {
                         onAuthError(res.message)
                     } else {
@@ -394,7 +409,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun saveCacheAsync(action: () -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) { action() }
+        cacheWriteQueue.trySend(action)
     }
 
     fun clearToast() {
@@ -425,8 +440,12 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 if (!commune.isNullOrBlank()) {
                     store.saveSite(commune, baseUrl)
                 }
+                val wasAuthPaused = store.isBgAuthPaused()
                 store.clearBgConnectionErrorState()
                 ReminderWorker.cancelConnectionErrorNotification(getApplication())
+                if (wasAuthPaused) {
+                    scheduleReminderWorker(replace = true)
+                }
                 _ui.update {
                     it.copy(
                         isBooting = false,
@@ -468,11 +487,11 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
     ) {
         val resolved = KaunokkiSiteHelper.resolve(rawSite)
         if (resolved == null) {
-            onResult(false, "Syötä kunnan nimi tai DaisyFamily-osoite.")
+            onResult(false, KaunokkiStrings.get(R.string.login_err_missing_site))
             return
         }
         if (username.isBlank() || password.isBlank()) {
-            onResult(false, "Syötä sekä käyttäjätunnus että salasana.")
+            onResult(false, KaunokkiStrings.get(R.string.login_err_missing_credentials))
             return
         }
         val (resolvedName, resolvedUrl) = resolved
@@ -499,7 +518,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     store.saveSelectedChildId("")
                     store.saveMissingSnapshot(0, "", "", false)
                     saveCacheAsync {
-                        cache.clearAll()
+                        cache.clearAll(includePublicPresets = false)
                         AttachmentHelper.clearTempAttachments(getApplication())
                     }
                 }
@@ -546,7 +565,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                         username = username.trim(),
                         lastError = null,
                         nativeFailureCount = 0,
-                        toastMessage = "Kirjauduttu: $finalSite"
+                        toastMessage = KaunokkiStrings.get(R.string.toast_logged_in, finalSite)
                     )
                 }
                 onResult(true, null)
@@ -555,7 +574,8 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             },
             onAuthError = { msg -> onResult(false, msg) },
             onFailure = { msg -> onResult(false, msg) },
-            recordFailure = false
+            recordFailure = false,
+            pauseBgOnAuthError = false
         )
     }
 
@@ -650,7 +670,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 mealMenuOptionId = "demo_vuorohoito",
                 mealMenuShowOnFreeDays = cur.mealMenuShowOnFreeDays,
                 mealMenuBundle = DemoDataProvider.createDemoMealMenuBundle(),
-                toastMessage = "Demotila käytössä – kaikki muutokset pysyvät paikallisina"
+                toastMessage = KaunokkiStrings.get(R.string.toast_demo_active)
             )
         }
         consumePendingNotificationTarget()
@@ -747,6 +767,8 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         calendarJob = null
         mealMenuJob?.cancel()
         mealMenuJob = null
+        mealMenuPresetsJob?.cancel()
+        mealMenuPresetsJob = null
         KaunokkiImageLoader.clearCache()
         demoDataset = null
         realCalendarBundle = null
@@ -756,7 +778,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             ReminderWorker.cancelScheduled(getApplication())
             ReminderWorker.cancelAllNotifications(getApplication())
             saveCacheAsync {
-                cache.clearAll()
+                cache.clearAll(includePublicPresets = false)
                 AttachmentHelper.clearTempAttachments(getApplication())
             }
         } else {
@@ -795,11 +817,8 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 mealMenuCustomUrl = store.getMealMenuCustomUrl(),
                 mealMenuOptionId = store.getMealMenuOptionId(),
                 mealMenuShowOnFreeDays = store.isMealMenuShowOnFreeDays(),
-                mealMenuPresetsJsonUrl = store.getMealMenuPresetsJsonUrl(),
-                mealMenuPresetsUpdated = store.getMealMenuPresetsUpdated(),
-                mealMenuPresetsLastFetchMs = store.getMealMenuPresetsLastFetchMs(),
                 mealMenuRemotePresetCount = MealMenuPresets.getRemotePresetCount(),
-                toastMessage = if (wasDemo) "Demotilan muutokset nollattu" else "Kirjauduttu ulos"
+                toastMessage = if (wasDemo) KaunokkiStrings.get(R.string.toast_demo_reset) else KaunokkiStrings.get(R.string.toast_logged_out)
             )
         }
     }
@@ -826,10 +845,15 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         _ui.update { it.copy(isBooting = true, isBusy = true) }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                store.clearAllData()
-                cache.clearAll()
-                AttachmentHelper.clearTempAttachments(getApplication())
-                KaunokkiCrypto.deleteKey()
+                while (cacheWriteQueue.tryReceive().isSuccess) {
+                    // Tyhjennetään jonossa olleet vanhat välimuistitallennukset ennen täystyhjennystä
+                }
+                cacheWriteMutex.withLock {
+                    store.clearAllData()
+                    cache.clearAll(includePublicPresets = true)
+                    AttachmentHelper.clearTempAttachments(getApplication())
+                    KaunokkiCrypto.deleteKey()
+                }
             }
             _ui.update {
                 KaunokkiUiState(
@@ -837,7 +861,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     isDemoMode = false,
                     isBooting = false,
                     templates = store.defaultTemplates(),
-                    toastMessage = "Kaikki sovelluksen tiedot tyhjennetty"
+                    toastMessage = KaunokkiStrings.get(R.string.toast_all_data_cleared)
                 )
             }
         }
@@ -886,7 +910,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     refreshPermissions()
                 }
             }
-            MoreSection.HUB, MoreSection.SETTINGS -> Unit
+            MoreSection.HUB -> Unit
         }
     }
 
@@ -923,8 +947,13 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun guideToWebsiteOnError(detail: String? = null) {
-        val prefix = detail?.takeIf { it.isNotBlank() }?.let { "$it. " } ?: ""
-        showToast("${prefix}Tarkista tilanne ja toiminnot verkkosivuilta selaimessa.")
+        val clean = detail?.trim().orEmpty()
+        val msg = if (clean.isNotBlank()) {
+            KaunokkiStrings.get(R.string.toast_check_website_prefixed, clean)
+        } else {
+            KaunokkiStrings.get(R.string.toast_check_website_default)
+        }
+        showToast(msg)
     }
 
     fun refreshCoreData() {
@@ -937,7 +966,6 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             refreshMessages()
         }
         if (_ui.value.mealMenuEnabled) {
-            refreshMealMenuPresetsIfNeeded(force = false)
             refreshMealMenu(force = false)
         }
     }
@@ -1169,11 +1197,17 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             call = { DaisyApiClient.fetchCalendarBundle(baseUrl, store, selectedChildIdOverride = requestedChildId) },
             onSuccess = { bundle ->
                 if (_ui.value.selectedChildId != requestedChildId) return@runApiCall
+                val wasAuthPaused = store.isBgAuthPaused()
                 store.clearBgConnectionErrorState()
                 ReminderWorker.cancelConnectionErrorNotification(getApplication())
+                if (wasAuthPaused) {
+                    scheduleReminderWorker(replace = true)
+                }
                 applyCalendarBundleToState(bundle, fromCache = false)
             },
-            onAuthError = { msg -> _ui.update { it.copy(isBusy = false, isLoggedIn = false, lastError = msg) } },
+            onAuthError = { msg ->
+                _ui.update { it.copy(isBusy = false, isLoggedIn = false, lastError = msg) }
+            },
             onFailure = { _ ->
                 if (_ui.value.selectedChildId != requestedChildId) return@runApiCall
                 _ui.update { it.copy(isBusy = false, isOfflineCacheShown = it.days.isNotEmpty()) }
@@ -1298,6 +1332,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                         refreshMainStats()
                     }
                     is ApiResult.AuthError -> {
+                        pauseBackgroundSyncOnAuthError()
                         _ui.update { it.copy(threadLoading = false, isLoggedIn = false, lastError = res.message) }
                     }
                     is ApiResult.Failure -> {
@@ -1323,7 +1358,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
 
     fun openMessageAttachment(att: MessageAttachment) {
         if (_ui.value.isDemoMode) {
-            showToast("Avataan liite: ${att.fileName}")
+            showToast(KaunokkiStrings.get(R.string.toast_opening_attachment, att.fileName))
             viewModelScope.launch(Dispatchers.IO) {
                 AttachmentHelper.openBase64Attachment(
                     context = getApplication(),
@@ -1337,10 +1372,10 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         }
         val baseUrl = activeBaseUrl() ?: return
         if (att.id.isBlank()) {
-            guideToWebsiteOnError("Liitteen avaus ei onnistu suoraan")
+            guideToWebsiteOnError(KaunokkiStrings.get(R.string.toast_attachment_direct_failed))
             return
         }
-        showToast("Ladataan liite: ${att.fileName}")
+        showToast(KaunokkiStrings.get(R.string.toast_downloading_attachment, att.fileName))
         runApiCall(
             call = { DaisyApiClient.downloadAttachment(baseUrl, store, att.id, att.fileType) },
             onSuccess = { payload ->
@@ -1368,7 +1403,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     messageThreads = updated,
                     stats = it.stats.copy(unreadThreads = 0),
-                    toastMessage = "Kaikki viestit merkitty luetuiksi"
+                    toastMessage = KaunokkiStrings.get(R.string.toast_all_messages_read)
                 )
             }
             return
@@ -1377,7 +1412,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         runApiCall(
             call = { DaisyApiClient.markAllMessagesRead(baseUrl, store) },
             onSuccess = {
-                _ui.update { it.copy(toastMessage = "Kaikki viestit merkitty luetuiksi") }
+                _ui.update { it.copy(toastMessage = KaunokkiStrings.get(R.string.toast_all_messages_read)) }
                 refreshMessages()
                 refreshMainStats()
             },
@@ -1419,12 +1454,13 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             val ds = demoDataset ?: return
             val nowIso = LocalDateTime.now().withNano(0).toString()
             val newId = "demo_t_${System.currentTimeMillis()}"
-            val participantNames = recipients.map { it.name }.ifEmpty { listOf("Päiväkoti") }
+            val demoGuardian = KaunokkiStrings.get(R.string.demo_guardian_name)
+            val participantNames = recipients.map { it.name }.ifEmpty { listOf(KaunokkiStrings.get(R.string.nav_daycare)) }
             val newSummary = MessageThreadSummary(
                 threadId = newId,
                 title = title,
                 preview = content.take(80),
-                senderName = "Demo Huoltaja",
+                senderName = demoGuardian,
                 newestSaved = nowIso,
                 messageCount = 1,
                 unreadCount = 0,
@@ -1434,12 +1470,12 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 threadId = newId,
                 denyReply = false,
                 massThread = false,
-                participants = participantNames + "Demo Huoltaja",
+                participants = participantNames + demoGuardian,
                 messages = listOf(
                     MessageItem(
                         id = "demo_m_${System.currentTimeMillis()}",
                         threadId = newId,
-                        senderName = "Demo Huoltaja",
+                        senderName = demoGuardian,
                         title = title,
                         content = content,
                         saved = nowIso,
@@ -1458,7 +1494,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     messageThreads = nextThreads,
                     messageSending = false,
-                    toastMessage = "Viesti lähetetty (demo)"
+                    toastMessage = KaunokkiStrings.get(R.string.toast_message_sent_demo)
                 )
             }
             onSent()
@@ -1469,7 +1505,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             onStart = { _ui.update { it.copy(messageSending = true) } },
             call = { DaisyApiClient.sendNewMessage(baseUrl, store, recipients, title, content) },
             onSuccess = {
-                _ui.update { it.copy(messageSending = false, toastMessage = "Viesti lähetetty") }
+                _ui.update { it.copy(messageSending = false, toastMessage = KaunokkiStrings.get(R.string.toast_message_sent)) }
                 onSent()
                 refreshMessages()
                 refreshMainStats()
@@ -1486,10 +1522,11 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         if (_ui.value.isDemoMode) {
             val ds = demoDataset ?: return
             val nowIso = LocalDateTime.now().withNano(0).toString()
+            val demoGuardian = KaunokkiStrings.get(R.string.demo_guardian_name)
             val newMsg = MessageItem(
                 id = "demo_reply_${System.currentTimeMillis()}",
                 threadId = detail.threadId,
-                senderName = "Demo Huoltaja",
+                senderName = demoGuardian,
                 title = "",
                 content = content,
                 saved = nowIso,
@@ -1506,9 +1543,9 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 )
                 val splitSummary = MessageThreadSummary(
                     threadId = splitId,
-                    title = "Vastaus: $threadTitle",
+                    title = KaunokkiStrings.get(R.string.messages_reply_subject_prefix, threadTitle),
                     preview = content.take(80),
-                    senderName = "Demo Huoltaja",
+                    senderName = demoGuardian,
                     newestSaved = nowIso,
                     messageCount = splitDetail.messages.size,
                     unreadCount = 0,
@@ -1525,7 +1562,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                         activeThreadTitle = splitSummary.title,
                         messageThreads = nextThreads,
                         messageSending = false,
-                        toastMessage = "Vastaus lähetetty uuteen ketjuun (demo)"
+                        toastMessage = KaunokkiStrings.get(R.string.toast_reply_new_thread_demo)
                     )
                 }
             } else {
@@ -1544,7 +1581,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                         activeThread = updatedDetail,
                         messageThreads = updatedThreads,
                         messageSending = false,
-                        toastMessage = "Vastaus lähetetty (demo)"
+                        toastMessage = KaunokkiStrings.get(R.string.toast_reply_sent_demo)
                     )
                 }
             }
@@ -1568,7 +1605,11 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 _ui.update {
                     it.copy(
                         messageSending = false,
-                        toastMessage = if (detail.massThread) "Vastaus lähetetty uuteen ketjuun" else "Vastaus lähetetty"
+                        toastMessage = if (detail.massThread) {
+                            KaunokkiStrings.get(R.string.toast_reply_new_thread)
+                        } else {
+                            KaunokkiStrings.get(R.string.toast_reply_sent)
+                        }
                     )
                 }
                 onSent()
@@ -1603,7 +1644,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     activeThread = null,
                     activeThreadTitle = "",
                     messageThreads = nextThreads,
-                    toastMessage = "Viestiketju poistettu (demo)"
+                    toastMessage = KaunokkiStrings.get(R.string.toast_thread_deleted_demo)
                 )
             }
             return
@@ -1621,7 +1662,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                         activeThreadTitle = "",
                         threadLoading = false,
                         messageThreads = nextThreads,
-                        toastMessage = "Viestiketju poistettu"
+                        toastMessage = KaunokkiStrings.get(R.string.toast_thread_deleted)
                     )
                 }
                 refreshMainStats()
@@ -1778,7 +1819,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 acknowledgedBulletinIds = mergedAck,
                 seenBulletinIds = mergedSeen,
-                toastMessage = "Ilmoitukset pienennetty"
+                toastMessage = KaunokkiStrings.get(R.string.toast_bulletins_minimized)
             )
         }
     }
@@ -1865,7 +1906,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             val nextProfile = profile.copy(guardians = profile.guardians.map { if (it.personId == updated.personId) updated else it })
             val nextMap = ds.profilesByChild + (profile.childId to nextProfile)
             demoDataset = ds.copy(profilesByChild = nextMap)
-            _ui.update { it.copy(childProfileInfo = nextProfile, childProfilesById = nextMap, toastMessage = "Huoltajan tiedot tallennettu (demo)") }
+            _ui.update { it.copy(childProfileInfo = nextProfile, childProfilesById = nextMap, toastMessage = KaunokkiStrings.get(R.string.toast_guardian_saved_demo)) }
             return
         }
         val baseUrl = activeBaseUrl() ?: return
@@ -1903,7 +1944,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             val nextProf = prof.copy(backupPersons = updatedList)
             val nextMap = ds.profilesByChild + (childId to nextProf)
             demoDataset = ds.copy(profilesByChild = nextMap)
-            _ui.update { it.copy(childProfileInfo = nextProf, childProfilesById = nextMap, toastMessage = "Varahakija tallennettu (demo)") }
+            _ui.update { it.copy(childProfileInfo = nextProf, childProfilesById = nextMap, toastMessage = KaunokkiStrings.get(R.string.toast_backup_saved_demo)) }
             return
         }
         val baseUrl = activeBaseUrl() ?: return
@@ -1939,7 +1980,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             val nextProf = prof.copy(backupPersons = prof.backupPersons.filterNot { it.id == backupPersonId })
             val nextMap = ds.profilesByChild + (childId to nextProf)
             demoDataset = ds.copy(profilesByChild = nextMap)
-            _ui.update { it.copy(childProfileInfo = nextProf, childProfilesById = nextMap, toastMessage = "Varahakija poistettu (demo)") }
+            _ui.update { it.copy(childProfileInfo = nextProf, childProfilesById = nextMap, toastMessage = KaunokkiStrings.get(R.string.toast_backup_deleted_demo)) }
             return
         }
         val baseUrl = activeBaseUrl() ?: return
@@ -1994,7 +2035,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             preserveNonOverlapping = true
         )
         if (expanded.lockedConflictDates.isNotEmpty()) {
-            showToast("Päivä ${expanded.lockedConflictDates.first()} on lukittu – yön yli -vuoroa ei voitu tallentaa.")
+            showToast(KaunokkiStrings.get(R.string.toast_overnight_locked_conflict, expanded.lockedConflictDates.first()))
             return
         }
         if (expanded.specsByChild.isEmpty()) return
@@ -2004,10 +2045,12 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             endTime
         }
         val lbl = when {
-            expanded.isOvernightOrMultiDay && datesFi.size > 1 -> "${datesFi.size} yötä · $startTime–$displayEnd"
-            expanded.isOvernightOrMultiDay -> "${datesFi.first()} · $startTime–$displayEnd (yön yli)"
+            expanded.isOvernightOrMultiDay && datesFi.size > 1 ->
+                KaunokkiStrings.getQuantity(R.plurals.batch_label_nights, datesFi.size, datesFi.size, startTime, displayEnd)
+            expanded.isOvernightOrMultiDay ->
+                KaunokkiStrings.get(R.string.batch_label_single_overnight, datesFi.first(), startTime, displayEnd)
             datesFi.size == 1 -> "${datesFi.first()} · $startTime–$displayEnd"
-            else -> "${datesFi.size} pv · $startTime–$displayEnd"
+            else -> KaunokkiStrings.get(R.string.batch_label_multi_days_time, datesFi.size, startTime, displayEnd)
         }
         saveChildReservationMapBatch(expanded.specsByChild, deleteOld = true, label = lbl)
     }
@@ -2020,25 +2063,39 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         if (datesFi.isEmpty()) return
         val cur = _ui.value
         val isAllChildren = cur.selectedChildId.isBlank() && cur.children.size > 1
+        val freeWord = KaunokkiStrings.get(R.string.booking_free_day_title)
         if (onlyEmptyChildren && isAllChildren && targetChildIdsOverride.isNullOrEmpty()) {
             val specsByChild = CalendarDomainHelper.buildEmptyChildrenFreeSpecs(cur.days, datesFi)
             if (specsByChild.values.all { it.isEmpty() }) {
-                showToast("Valituilla päivillä ei ole tyhjiä merkintöjä.")
+                showToast(KaunokkiStrings.get(R.string.toast_no_empty_entries))
                 return
             }
-            val lbl = if (datesFi.size == 1) "${datesFi.first()} · Vapaapäivä" else "${datesFi.size} pv · Vapaapäivä"
+            val lbl = if (datesFi.size == 1) {
+                KaunokkiStrings.get(R.string.batch_label_single_status, datesFi.first(), freeWord)
+            } else {
+                KaunokkiStrings.get(R.string.batch_label_multi_status, datesFi.size, freeWord)
+            }
             saveChildReservationMapBatch(specsByChild, deleteOld = true, label = lbl)
             return
         }
 
         val specs = datesFi.map { ReservationSpec(it, "08:00", "16:00", "A") }
-        val lbl = if (datesFi.size == 1) "${datesFi.first()} · Vapaapäivä" else "${datesFi.size} pv · Vapaapäivä"
+        val lbl = if (datesFi.size == 1) {
+            KaunokkiStrings.get(R.string.batch_label_single_status, datesFi.first(), freeWord)
+        } else {
+            KaunokkiStrings.get(R.string.batch_label_multi_status, datesFi.size, freeWord)
+        }
         saveReservationBatch(specs, deleteOld = true, label = lbl, targetChildIdsOverride = targetChildIdsOverride)
     }
 
     fun markDaysSick(datesFi: List<String>, targetChildIdsOverride: List<String>? = null) {
         val specs = datesFi.map { ReservationSpec(it, "08:00", "16:00", "S") }
-        val lbl = if (datesFi.size == 1) "${datesFi.first()} · Sairas" else "${datesFi.size} pv · Sairas"
+        val sickWord = KaunokkiStrings.get(R.string.day_status_sick)
+        val lbl = if (datesFi.size == 1) {
+            KaunokkiStrings.get(R.string.batch_label_single_status, datesFi.first(), sickWord)
+        } else {
+            KaunokkiStrings.get(R.string.batch_label_multi_status, datesFi.size, sickWord)
+        }
         saveReservationBatch(specs, deleteOld = true, label = lbl, targetChildIdsOverride = targetChildIdsOverride)
     }
 
@@ -2059,10 +2116,17 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             rawTargetIds
         }
         if (targetIds.isEmpty()) {
-            showToast(if (type == "S") "Merkitty jo sairaaksi." else "Merkitty jo poissaolevaksi.")
+            showToast(
+                if (type == "S") KaunokkiStrings.get(R.string.toast_already_sick_period)
+                else KaunokkiStrings.get(R.string.toast_already_absent_period)
+            )
             return
         }
-        val statusLabel = if (type == "S") "Merkitty sairaaksi (${day.dateFi})" else "Merkitty poissaolevaksi (${day.dateFi})"
+        val statusLabel = if (type == "S") {
+            KaunokkiStrings.get(R.string.status_marked_sick_date, day.dateFi)
+        } else {
+            KaunokkiStrings.get(R.string.status_marked_absent_date, day.dateFi)
+        }
         if (_ui.value.isDemoMode) {
             val ds = demoDataset ?: return
             val specs = listOf(ReservationSpec(day.dateFi, "08:00", "16:00", type))
@@ -2071,7 +2135,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 updatedMap[cid]?.let { updatedMap[cid] = DemoDataProvider.applyReservationSpecs(it, specs, preserveExistingCareTime = true) }
             }
             demoDataset = ds.copy(daysByChild = updatedMap)
-            refreshDemoCalendarView("$statusLabel (demo)")
+            refreshDemoCalendarView(KaunokkiStrings.get(R.string.toast_demo_suffix, statusLabel))
             return
         }
         val baseUrl = activeBaseUrl() ?: return
@@ -2108,9 +2172,9 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         if (targetIds.isEmpty()) return
         val plan = CalendarDomainHelper.buildDeleteDayPlan(cur.days, day, targetIds)
         val successMsg = if (plan.hasLinkedMorning) {
-            "Yövuoro poistettu (${day.weekdayShort} ${day.dayMonthShort} & ${plan.linkedMorningSummaries.first()})"
+            KaunokkiStrings.get(R.string.toast_overnight_deleted, day.weekdayShort, day.dayMonthShort, plan.linkedMorningSummaries.first())
         } else {
-            "Merkintä poistettu (${day.weekdayShort} ${day.dayMonthShort})"
+            KaunokkiStrings.get(R.string.toast_entry_deleted, day.weekdayShort, day.dayMonthShort)
         }
         if (cur.isDemoMode) {
             val ds = demoDataset ?: return
@@ -2193,25 +2257,32 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         val targetWkCount = items.map {
             TimeFormatHelper.isoWeekKey(it.targetDay.dateIso, it.targetDay.weekNumber)
         }.distinct().size
-        val scopeLabel = if (targetWkCount > 1) "$targetWkCount viikolle" else "viikko"
         val isAllChildren = cur.selectedChildId.isBlank() && cur.children.size > 1
         if (isAllChildren) {
             val result = CalendarDomainHelper.buildCopyWeekMultiChildSpecs(items)
             if (result.specsByChild.values.all { it.isEmpty() }) {
-                showToast("Ei kopioitavia päiviä.")
+                showToast(KaunokkiStrings.get(R.string.toast_no_days_to_copy))
                 return
             }
-            val lbl = "Kopioitu $scopeLabel (${result.totalCare} hoito-, ${result.totalFree} vapaamerkintää)"
+            val lbl = if (targetWkCount > 1) {
+                KaunokkiStrings.get(R.string.batch_copy_multi_weeks_multi_child, targetWkCount, result.totalCare, result.totalFree)
+            } else {
+                KaunokkiStrings.get(R.string.batch_copy_single_week_multi_child, result.totalCare, result.totalFree)
+            }
             saveChildReservationMapBatch(result.specsByChild, deleteOld = true, label = lbl)
             return
         }
 
         val result = CalendarDomainHelper.buildCopyWeekSingleChildSpecs(items)
         if (result.allSpecs.isEmpty()) {
-            showToast("Ei kopioitavia päiviä.")
+            showToast(KaunokkiStrings.get(R.string.toast_no_days_to_copy))
             return
         }
-        val lbl = "Kopioitu $scopeLabel (${result.careCount} hoitopv, ${result.freeCount} vapaa)"
+        val lbl = if (targetWkCount > 1) {
+            KaunokkiStrings.get(R.string.batch_copy_multi_weeks_single_child, targetWkCount, result.careCount, result.freeCount)
+        } else {
+            KaunokkiStrings.get(R.string.batch_copy_single_week_single_child, result.careCount, result.freeCount)
+        }
         saveReservationBatch(result.allSpecs, deleteOld = true, label = lbl)
     }
 
@@ -2226,7 +2297,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
 
     fun dismissPendingSave() {
         saveCacheAsync { cache.savePendingBatch(null) }
-        _ui.update { it.copy(pendingRetrySave = null, toastMessage = "Odottava tallennus hylätty") }
+        _ui.update { it.copy(pendingRetrySave = null, toastMessage = KaunokkiStrings.get(R.string.toast_pending_save_dismissed)) }
     }
 
     private fun saveReservationBatch(
@@ -2259,7 +2330,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 updatedMap[cid]?.let { updatedMap[cid] = DemoDataProvider.applyReservationSpecs(it, childSpecs) }
             }
             demoDataset = ds.copy(daysByChild = updatedMap)
-            refreshDemoCalendarView("Tallennettu (demo): $label")
+            refreshDemoCalendarView(KaunokkiStrings.get(R.string.toast_saved_demo, label))
             return
         }
         val baseUrl = activeBaseUrl() ?: return
@@ -2292,7 +2363,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         isBusy = false,
                         pendingRetrySave = batch,
-                        toastMessage = "Tallennus ei onnistunut – valinnat pidettiin tallessa. Tarkista verkkosivuilta selaimessa."
+                        toastMessage = KaunokkiStrings.get(R.string.toast_save_failed_kept)
                     )
                 }
             }
@@ -2350,12 +2421,12 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             else -> ""
         }
         val nextLabel = if (nextId.isBlank()) {
-            "Kaikki lapset"
+            KaunokkiStrings.get(R.string.label_all_children)
         } else {
-            kids.firstOrNull { it.id == nextId }?.displayName ?: "Lapsi"
+            kids.firstOrNull { it.id == nextId }?.displayName ?: KaunokkiStrings.get(R.string.label_child_fallback)
         }
         selectChild(nextId)
-        showToast("Valittu: $nextLabel")
+        showToast(KaunokkiStrings.get(R.string.toast_selected_child, nextLabel))
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -2413,7 +2484,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             cur.copy(
                 monthlyHourLimit = saved,
                 monthlySummary = summary,
-                toastMessage = if (saved > 0) "Oma tuntiraja asetettu: $saved h/kk" else "Käytetään DaisyFamilyn automaattista tuntirajaa"
+                toastMessage = if (saved > 0) KaunokkiStrings.get(R.string.toast_custom_hour_limit_set, saved) else KaunokkiStrings.get(R.string.toast_auto_hour_limit_set)
             )
         }
     }
@@ -2426,7 +2497,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         _ui.update {
             it.copy(
                 notificationsEnabled = enabled,
-                toastMessage = if (enabled) "Taustailmoitukset käytössä" else "Taustailmoitukset pois päältä"
+                toastMessage = if (enabled) KaunokkiStrings.get(R.string.toast_bg_notifs_enabled) else KaunokkiStrings.get(R.string.toast_bg_notifs_disabled)
             )
         }
         if (!isDemo) {
@@ -2486,12 +2557,16 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             store.saveNotifWindow(s, e)
             scheduleReminderWorker(replace = true)
         }
-        val label = if (s == 0 && e >= 24) "ei hiljaisia tunteja (päivähaut)" else String.format(Locale.US, "klo %02d–%02d", s, e)
+        val label = if (s == 0 && e >= 24) {
+            KaunokkiStrings.get(R.string.notif_window_no_quiet_hours)
+        } else {
+            KaunokkiStrings.get(R.string.notif_window_clock_range, s, e)
+        }
         _ui.update {
             it.copy(
                 notifWindowStartHour = s,
                 notifWindowEndHour = e,
-                toastMessage = "Ilmoitusikkuna: $label"
+                toastMessage = KaunokkiStrings.get(R.string.toast_notif_window_set, label)
             )
         }
     }
@@ -2504,7 +2579,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         _ui.update {
             it.copy(
                 missingReminderDays = saved,
-                toastMessage = "Vuoromuistutus $saved pv ennen lukittumista"
+                toastMessage = KaunokkiStrings.get(R.string.toast_missing_reminder_days_set, saved)
             )
         }
     }
@@ -2517,7 +2592,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         _ui.update {
             it.copy(
                 lockCutoffHour = saved,
-                toastMessage = "Lukitusaika asetettu: klo ${TimeFormatHelper.formatCutoffClock(saved)}"
+                toastMessage = KaunokkiStrings.get(R.string.toast_lock_cutoff_set, TimeFormatHelper.formatCutoffClock(saved))
             )
         }
     }
@@ -2540,17 +2615,21 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 }
                 cur.copy(
                     templates = next,
-                    toastMessage = if (existingId == null) "Vuoropohja lisätty (demo)" else "Vuoropohja päivitetty (demo)"
+                    toastMessage = if (existingId == null) {
+                        KaunokkiStrings.get(R.string.toast_template_added_demo)
+                    } else {
+                        KaunokkiStrings.get(R.string.toast_template_updated_demo)
+                    }
                 )
             }
             return
         }
         if (existingId == null) {
             store.addTemplate(label, start, end)
-            _ui.update { it.copy(templates = store.getTemplates(), toastMessage = "Vuoropohja lisätty") }
+            _ui.update { it.copy(templates = store.getTemplates(), toastMessage = KaunokkiStrings.get(R.string.toast_template_added)) }
         } else {
             store.updateTemplate(existingId, label, start, end)
-            _ui.update { it.copy(templates = store.getTemplates(), toastMessage = "Vuoropohja päivitetty") }
+            _ui.update { it.copy(templates = store.getTemplates(), toastMessage = KaunokkiStrings.get(R.string.toast_template_updated)) }
         }
     }
 
@@ -2559,31 +2638,38 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             _ui.update { cur ->
                 cur.copy(
                     templates = cur.templates.filterNot { it.id == id },
-                    toastMessage = "Vuoropohja poistettu (demo)"
+                    toastMessage = KaunokkiStrings.get(R.string.toast_template_deleted_demo)
                 )
             }
             return
         }
         store.removeTemplate(id)
-        _ui.update { it.copy(templates = store.getTemplates(), toastMessage = "Vuoropohja poistettu") }
+        _ui.update { it.copy(templates = store.getTemplates(), toastMessage = KaunokkiStrings.get(R.string.toast_template_deleted)) }
     }
 
     fun sendTestNotification() {
         val state = _ui.value
         val includeWk = state.includeWeekendsEffective
-        val dayWord = if (includeWk) "päivältä" else "arkipäivältä"
         val countdown = TimeFormatHelper.formatLockCountdown(state.shortestLockTime, state.lockCutoffHour)
         val deadline = TimeFormatHelper.formatLockDeadline(state.shortestLockTime, state.lockCutoffHour)
-        val detail = countdown ?: deadline?.let { "lukittuu $it" }
-            ?: state.missingPeriodLabel.ifBlank { "lukittuvalla jaksolla" }
+        val detail = countdown ?: deadline?.let { KaunokkiStrings.get(R.string.notif_detail_locks_at_lower, it) }
+            ?: state.missingPeriodLabel.ifBlank { KaunokkiStrings.get(R.string.notif_detail_in_lock_window) }
         val text = if (state.missingCount > 0) {
-            "${state.missingCount} $dayWord puuttuu hoitovuoro ($detail)."
+            if (includeWk) {
+                KaunokkiStrings.getQuantity(R.plurals.notif_test_missing_days, state.missingCount, state.missingCount, detail)
+            } else {
+                KaunokkiStrings.getQuantity(R.plurals.notif_test_missing_weekdays, state.missingCount, state.missingCount, detail)
+            }
         } else {
-            "Kaikki lukittuvan jakson päivät on merkitty. Lukemattomia viestejä: ${state.stats.unreadThreads}."
+            KaunokkiStrings.get(R.string.notif_test_all_marked, state.stats.unreadThreads)
         }
-        val title = if (state.isDemoMode) "Kaunokki (Demotila) – tilannekatsaus" else "Kaunokki – tilannekatsaus"
+        val title = if (state.isDemoMode) {
+            KaunokkiStrings.get(R.string.notif_test_title_demo)
+        } else {
+            KaunokkiStrings.get(R.string.notif_test_title)
+        }
         ReminderWorker.showNotification(getApplication(), title, text)
-        showToast("Testi-ilmoitus lähetetty")
+        showToast(KaunokkiStrings.get(R.string.toast_test_notif_sent))
     }
 
     private fun recordNativeError(message: String) {
@@ -2605,11 +2691,10 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 mealMenuEnabled = enabled,
                 mealMenuError = if (enabled) it.mealMenuError else null,
-                toastMessage = if (enabled) "Ruokalista otettu käyttöön" else "Ruokalista pois käytöstä"
+                toastMessage = if (enabled) KaunokkiStrings.get(R.string.toast_meal_menu_enabled) else KaunokkiStrings.get(R.string.toast_meal_menu_disabled)
             )
         }
         if (enabled) {
-            refreshMealMenuPresetsIfNeeded(force = false)
             refreshMealMenu(force = true)
         }
     }
@@ -2626,7 +2711,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 mealMenuCustomUrl = cleaned,
                 mealMenuOptionId = "",
                 mealMenuError = null,
-                toastMessage = if (cleaned.isBlank()) "Käytetään kunnan automaattista ruokalistalähdettä" else "Ruokalistalinkki tallennettu"
+                toastMessage = if (cleaned.isBlank()) KaunokkiStrings.get(R.string.toast_meal_menu_auto_restored) else KaunokkiStrings.get(R.string.toast_meal_menu_url_saved)
             )
         }
         if (_ui.value.mealMenuEnabled) {
@@ -2663,8 +2748,8 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
     fun refreshMealMenu(force: Boolean = true, allowPresetSync: Boolean = true) {
         val cur = _ui.value
         if (!cur.mealMenuEnabled) return
-        if (allowPresetSync && !cur.isDemoMode && cur.mealMenuCustomUrl.isBlank()) {
-            refreshMealMenuPresetsIfNeeded(force = (cur.mealMenuPreset == null))
+        if (allowPresetSync && !cur.isDemoMode && cur.mealMenuCustomUrl.isBlank() && cur.mealMenuPreset == null) {
+            refreshMealMenuPresetsIfNeeded(force = force)
         }
         if (cur.isDemoMode) {
             _ui.update {
@@ -2684,7 +2769,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             _ui.update {
                 it.copy(
                     mealMenuLoading = false,
-                    mealMenuError = "Kunnalle ei ole automaattista ruokalistalinkkiä. Lisää osoite asetuksissa."
+                    mealMenuError = KaunokkiStrings.get(R.string.meal_menu_err_no_auto_url)
                 )
             }
             return
@@ -2734,118 +2819,56 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     _ui.update {
                         it.copy(
                             mealMenuLoading = false,
-                            mealMenuError = err.message ?: "Ruokalistan haku epäonnistui."
+                            mealMenuError = err.message ?: KaunokkiStrings.get(R.string.meal_menu_err_fetch_failed)
                         )
+                    }
+                    val latest = _ui.value
+                    if (allowPresetSync &&
+                        !latest.isDemoMode &&
+                        latest.mealMenuCustomUrl.isBlank() &&
+                        (System.currentTimeMillis() - store.getMealMenuPresetsLastFetchMs()) >= MealMenuPresets.REMOTE_REFRESH_INTERVAL_MS
+                    ) {
+                        refreshMealMenuPresetsIfNeeded(force = false)
                     }
                 }
             )
-        }
-    }
-
-    fun setMealMenuPresetsJsonUrl(rawUrl: String) {
-        val cleaned = rawUrl.trim()
-        if (cleaned.isNotBlank() && !cleaned.startsWith("https://", ignoreCase = true)) {
-            _ui.update { it.copy(mealMenuPresetsStatus = "Osoitteen on alettava https://-etuliitteellä.") }
-            return
-        }
-        if (!_ui.value.isDemoMode) {
-            store.saveMealMenuPresetsJsonUrl(cleaned)
-            store.saveMealMenuPresetsEtag("")
-            store.saveMealMenuPresetsLastFetchMs(0L)
-            if (cleaned.isBlank()) {
-                store.saveMealMenuPresetsUpdated("")
-                MealMenuPresets.clearRemotePresets()
-                saveCacheAsync { cache.clearMealMenuPresets() }
-            }
-        }
-        _ui.update {
-            it.copy(
-                mealMenuPresetsJsonUrl = cleaned,
-                mealMenuPresetsLastFetchMs = 0L,
-                mealMenuPresetsUpdated = if (cleaned.isBlank()) "" else it.mealMenuPresetsUpdated,
-                mealMenuRemotePresetCount = if (cleaned.isBlank()) 0 else it.mealMenuRemotePresetCount,
-                mealMenuPresetsStatus = if (cleaned.isBlank()) "Kuntalistan etähaku pois käytöstä." else "Kuntalistan osoite tallennettu."
-            )
-        }
-        if (cleaned.isNotBlank()) {
-            refreshMealMenuPresetsIfNeeded(force = true)
         }
     }
 
     fun refreshMealMenuPresetsIfNeeded(force: Boolean = true) {
         val cur = _ui.value
         if (cur.isDemoMode) return
-        val url = cur.mealMenuPresetsJsonUrl.trim().ifBlank { MealMenuPresets.DEFAULT_REMOTE_PRESETS_URL }
-        if (url.isBlank()) {
-            if (force) {
-                _ui.update {
-                    it.copy(
-                        mealMenuPresetsLoading = false,
-                        mealMenuPresetsStatus = "Lisää julkisen meal-menu-presets.json-tiedoston HTTPS-osoite."
-                    )
-                }
-            }
-            return
-        }
+        val url = MealMenuPresets.DEFAULT_REMOTE_PRESETS_URL
+        if (url.isBlank()) return
 
+        val hasRemoteLoaded = MealMenuPresets.getRemotePresetCount() > 0
         val lastFetch = store.getMealMenuPresetsLastFetchMs()
         val now = System.currentTimeMillis()
-        if (!force && lastFetch > 0L && (now - lastFetch) < MealMenuPresets.REMOTE_REFRESH_INTERVAL_MS) {
+        if (!force && hasRemoteLoaded && lastFetch > 0L && (now - lastFetch) < MealMenuPresets.REMOTE_REFRESH_INTERVAL_MS) {
             return
         }
 
-        val etag = if (force) "" else store.getMealMenuPresetsEtag()
+        val etag = if (force || !hasRemoteLoaded) "" else store.getMealMenuPresetsEtag()
         mealMenuPresetsJob?.cancel()
         mealMenuPresetsJob = viewModelScope.launch {
-            _ui.update { it.copy(mealMenuPresetsLoading = true, mealMenuPresetsStatus = null) }
             val result = withContext(Dispatchers.IO) {
                 MealMenuClient.fetchRemotePresets(url, etag)
             }
-            result.fold(
-                onSuccess = { res ->
-                    val ts = System.currentTimeMillis()
-                    store.saveMealMenuPresetsLastFetchMs(ts)
-                    if (res.etag.isNotBlank()) {
-                        store.saveMealMenuPresetsEtag(res.etag)
-                    }
-                    if (res.notModified) {
-                        _ui.update {
-                            it.copy(
-                                mealMenuPresetsLoading = false,
-                                mealMenuPresetsLastFetchMs = ts,
-                                mealMenuPresetsStatus = "Kuntalista on ajan tasalla."
-                            )
-                        }
-                    } else {
-                        saveCacheAsync { cache.saveMealMenuPresetsJson(res.rawJson) }
-                        if (res.updated.isNotBlank()) {
-                            store.saveMealMenuPresetsUpdated(res.updated)
-                        }
-                        MealMenuPresets.setRemotePresets(res.presets)
-                        _ui.update {
-                            it.copy(
-                                mealMenuPresetsLoading = false,
-                                mealMenuPresetsLastFetchMs = ts,
-                                mealMenuPresetsUpdated = res.updated.ifBlank { it.mealMenuPresetsUpdated },
-                                mealMenuRemotePresetCount = res.presets.size,
-                                mealMenuPresetsStatus = "Ladattu ${res.presets.size} kuntaa" +
-                                    (if (res.updated.isNotBlank()) " (${res.updated})" else "") + "."
-                            )
-                        }
-                        if (_ui.value.mealMenuEnabled && _ui.value.mealMenuCustomUrl.isBlank()) {
-                            refreshMealMenu(force = true, allowPresetSync = false)
-                        }
-                    }
-                },
-                onFailure = { err ->
-                    _ui.update {
-                        it.copy(
-                            mealMenuPresetsLoading = false,
-                            mealMenuPresetsStatus = err.message ?: "Kuntalistan haku epäonnistui."
-                        )
+            result.onSuccess { res ->
+                val ts = System.currentTimeMillis()
+                store.saveMealMenuPresetsLastFetchMs(ts)
+                if (res.etag.isNotBlank()) {
+                    store.saveMealMenuPresetsEtag(res.etag)
+                }
+                if (!res.notModified) {
+                    saveCacheAsync { cache.saveMealMenuPresetsJson(res.rawJson) }
+                    MealMenuPresets.setRemotePresets(res.presets)
+                    _ui.update { it.copy(mealMenuRemotePresetCount = res.presets.size) }
+                    if (_ui.value.mealMenuEnabled && _ui.value.mealMenuCustomUrl.isBlank()) {
+                        refreshMealMenu(force = true, allowPresetSync = false)
                     }
                 }
-            )
+            }
         }
     }
 

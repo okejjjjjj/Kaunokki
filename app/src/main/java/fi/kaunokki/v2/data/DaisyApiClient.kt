@@ -15,6 +15,11 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import java.net.URI
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.util.concurrent.ConcurrentHashMap
+import fi.kaunokki.v2.R
 
 data class AuthSession(
     val authHeader: String?,
@@ -24,7 +29,8 @@ data class AuthSession(
 
 private data class RawHttpResponse(
     val code: Int,
-    val body: String
+    val body: String,
+    val retryAfterMs: Long = 0L
 )
 
 object DaisyApiClient {
@@ -32,6 +38,9 @@ object DaisyApiClient {
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 18_000
     private const val MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+    private const val DEFAULT_RATE_LIMIT_MS = 60_000L
+    private const val MAX_RETRY_AFTER_MS = 24L * 60L * 60L * 1000L
+    private val rateLimitUntilByHost = ConcurrentHashMap<String, Long>()
 
     private val TIME_RANGE_REGEX = Regex("""(\d{1,2}[:.]\d{2})\s*[–\-]\s*(\d{1,2}[:.]\d{2})""")
     private val DELETE_ISO_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'00:00:00.000XXX")
@@ -46,6 +55,55 @@ object DaisyApiClient {
     fun clearCookies() {
         KaunokkiCookieJar.clear()
         sessionEpoch.incrementAndGet()
+    }
+
+    private fun hostOf(url: String): String? =
+        runCatching { URI(url.trim()).host?.lowercase(Locale.ROOT) }.getOrNull()
+
+    fun getRateLimitRemainingMs(baseUrl: String): Long {
+        val host = hostOf(baseUrl) ?: return 0L
+        val until = rateLimitUntilByHost[host] ?: return 0L
+        val remaining = until - System.currentTimeMillis()
+        if (remaining <= 0L) {
+            rateLimitUntilByHost.remove(host, until)
+            return 0L
+        }
+        return remaining
+    }
+
+    private fun recordRateLimit(url: String, retryAfterMs: Long): Long {
+        val waitMs = if (retryAfterMs > 0L) {
+            retryAfterMs.coerceIn(1_000L, MAX_RETRY_AFTER_MS)
+        } else {
+            DEFAULT_RATE_LIMIT_MS
+        }
+        hostOf(url)?.let { host ->
+            rateLimitUntilByHost[host] = System.currentTimeMillis() + waitMs
+        }
+        return waitMs
+    }
+
+    internal fun parseRetryAfterMs(headerValue: String?): Long {
+        val raw = headerValue?.trim().orEmpty()
+        if (raw.isEmpty()) return 0L
+        raw.toLongOrNull()?.let { seconds ->
+            return if (seconds > 0L) {
+                seconds.coerceAtMost(MAX_RETRY_AFTER_MS / 1000L) * 1000L
+            } else {
+                0L
+            }
+        }
+        return runCatching {
+            val target = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+            val diffMs = target.toEpochMilli() - Instant.now().toEpochMilli()
+            if (diffMs > 0L) diffMs.coerceAtMost(MAX_RETRY_AFTER_MS) else 0L
+        }.getOrDefault(0L)
+    }
+
+    internal fun formatRetryWaitFi(waitMs: Long): String = when {
+        waitMs < 60_000L -> "${((waitMs + 999L) / 1000L).coerceAtLeast(1L)} s"
+        waitMs < 3_600_000L -> "${((waitMs + 59_999L) / 60_000L).coerceAtLeast(1L)} min"
+        else -> "${((waitMs + 3_599_999L) / 3_600_000L).coerceAtLeast(1L)} h"
     }
 
     fun login(
@@ -80,7 +138,7 @@ object DaisyApiClient {
         val cleanBase = baseUrl.trimEnd('/')
         val cookie = KaunokkiCookieJar.getCookie(cleanBase)
         if (cookie.isNullOrBlank() && existingAuth.isNullOrBlank()) {
-            return ApiResult.AuthError("Ei aktiivista istuntoa.")
+            return ApiResult.AuthError(KaunokkiStrings.get(R.string.api_err_no_session))
         }
         return executeAuthPost(
             "$cleanBase/api/auth/refresh-token",
@@ -101,7 +159,7 @@ object DaisyApiClient {
         val refreshed = refreshSession(baseUrl, store.getAuthHeader(), store)
         if (refreshed is ApiResult.Ok) return@synchronized refreshed
         if (username.isBlank() || password.isBlank()) {
-            return@synchronized ApiResult.AuthError("Kirjautumistiedot puuttuvat.")
+            return@synchronized ApiResult.AuthError(KaunokkiStrings.get(R.string.api_err_missing_creds))
         }
         login(baseUrl, username, password, store)
     }
@@ -138,6 +196,7 @@ object DaisyApiClient {
             }
 
             val code = conn.responseCode
+            val retryAfterMs = if (code == 429) parseRetryAfterMs(conn.getHeaderField("Retry-After")) else 0L
             val setCookies = conn.headerFields
                 .filterKeys { it != null && it.equals("Set-Cookie", ignoreCase = true) }
                 .values
@@ -157,7 +216,7 @@ object DaisyApiClient {
                         if (n <= 0) break
                         total += n
                         if (total > MAX_RESPONSE_BYTES) {
-                            throw IllegalStateException("Palvelimen vastaus on liian suuri.")
+                            throw IllegalStateException(KaunokkiStrings.get(R.string.api_err_response_too_large))
                         }
                         out.write(buf, 0, n)
                     }
@@ -166,7 +225,7 @@ object DaisyApiClient {
             } else {
                 ""
             }
-            return RawHttpResponse(code, text)
+            return RawHttpResponse(code, text, retryAfterMs)
         } finally {
             conn?.disconnect()
         }
@@ -180,6 +239,16 @@ object DaisyApiClient {
         authHeader: String?,
         store: KaunokkiStore?
     ): ApiResult<AuthSession> {
+        if (!endpointUrl.startsWith("https://", ignoreCase = true)) {
+            return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_https_only))
+        }
+        val activeCooldownMs = getRateLimitRemainingMs(baseUrl)
+        if (activeCooldownMs > 0L) {
+            return ApiResult.Failure(
+                KaunokkiStrings.get(R.string.api_err_rate_limit, formatRetryWaitFi(activeCooldownMs)),
+                429
+            )
+        }
         return try {
             val resp = executeHttp(
                 method = "POST",
@@ -188,25 +257,32 @@ object DaisyApiClient {
                 jsonBody = jsonBody,
                 cookie = cookie,
                 authHeader = authHeader,
-                followRedirects = true
+                followRedirects = false
             )
+            if (resp.code == 429) {
+                val waitMs = recordRateLimit(baseUrl, resp.retryAfterMs)
+                return ApiResult.Failure(
+                    KaunokkiStrings.get(R.string.api_err_rate_limit, formatRetryWaitFi(waitMs)),
+                    429
+                )
+            }
             if (resp.code == 401 || resp.code == 403) {
-                return ApiResult.AuthError(extractError(resp.body) ?: "Väärä käyttäjätunnus tai salasana.")
+                return ApiResult.AuthError(extractError(resp.body) ?: KaunokkiStrings.get(R.string.api_err_wrong_credentials))
             }
             if (resp.code !in 200..299) {
-                return ApiResult.Failure("Palvelin vastasi virheellä (HTTP ${resp.code}).", resp.code)
+                return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_http_generic, resp.code), resp.code)
             }
 
             val obj = try {
                 JSONObject(resp.body)
             } catch (_: Throwable) {
-                return ApiResult.Failure("Osoite ei vastaa DaisyFamily-rajapinnalta. Tarkista paikkakunta.", resp.code)
+                return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_not_daisy), resp.code)
             }
 
             if (obj.has("Success") && !obj.optBoolean("Success", false)) {
                 val detail = obj.optString("ErrorDetails", "")
                     .takeIf { it.isNotBlank() && it != "null" }
-                    ?: "Väärä käyttäjätunnus tai salasana."
+                    ?: KaunokkiStrings.get(R.string.api_err_wrong_credentials)
                 return ApiResult.AuthError(detail)
             }
 
@@ -216,7 +292,7 @@ object DaisyApiClient {
 
             val hasCookieAfter = !KaunokkiCookieJar.getCookie(baseUrl).isNullOrBlank()
             if (rawToken.isBlank() && !hasCookieAfter && !obj.has("Success")) {
-                return ApiResult.AuthError("Kirjautuminen ei palauttanut istuntotietoja.")
+                return ApiResult.AuthError(KaunokkiStrings.get(R.string.api_err_no_session_returned))
             }
 
             val newAuth = if (rawToken.isNotBlank()) {
@@ -240,9 +316,11 @@ object DaisyApiClient {
             val communeName = obj.optString("CommuneName", "").takeIf { it.isNotBlank() && it != "null" }
             ApiResult.Ok(AuthSession(newAuth, communeName, personId))
         } catch (_: UnknownHostException) {
-            ApiResult.Failure("Osoitetta $baseUrl ei löytynyt. Tarkista paikkakunta tai verkkoyhteys.")
+            ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_host_not_found, baseUrl))
         } catch (e: Throwable) {
-            ApiResult.Failure("Yhteysvirhe: ${e.message ?: "tarkista verkkoyhteys"}")
+            ApiResult.Failure(
+                KaunokkiStrings.get(R.string.api_err_connection, e.message ?: KaunokkiStrings.get(R.string.error_check_network))
+            )
         }
     }
 
@@ -279,17 +357,17 @@ object DaisyApiClient {
         return runCatching {
             val obj = JSONObject(trimmed)
             if (obj.has("Success") && !obj.optBoolean("Success", true)) {
-                return@runCatching extractError(trimmed) ?: "Toiminto epäonnistui."
+                return@runCatching extractError(trimmed) ?: KaunokkiStrings.get(R.string.api_err_operation_failed)
             }
             if (obj.has("ErrorCode") && obj.optInt("ErrorCode", 0) != 0) {
-                return@runCatching extractError(trimmed) ?: "Virhekoodi ${obj.optInt("ErrorCode", -1)}"
+                return@runCatching extractError(trimmed) ?: KaunokkiStrings.get(R.string.api_err_code, obj.optInt("ErrorCode", -1))
             }
             val errors = obj.optJSONArray("listErrors")
             if (errors != null && errors.length() > 0) {
-                return@runCatching errors.opt(0)?.toString()?.cleanNull()?.ifBlank { "Toiminto epäonnistui." }
+                return@runCatching errors.opt(0)?.toString()?.cleanNull()?.ifBlank { KaunokkiStrings.get(R.string.api_err_operation_failed) }
             }
             if (obj.has("Code") && obj.optInt("Code", 0) != 0) {
-                return@runCatching extractError(trimmed) ?: "Virhekoodi ${obj.optInt("Code", -1)}"
+                return@runCatching extractError(trimmed) ?: KaunokkiStrings.get(R.string.api_err_code, obj.optInt("Code", -1))
             }
             null
         }.getOrNull()
@@ -310,6 +388,17 @@ object DaisyApiClient {
         val epochBeforeCall = sessionEpoch.get()
         KaunokkiCookieJar.setActiveSession(cleanBase, tokenBeforeCall)
 
+        if (!fullUrl.startsWith("https://", ignoreCase = true)) {
+            return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_https_only))
+        }
+        val activeCooldownMs = getRateLimitRemainingMs(cleanBase)
+        if (activeCooldownMs > 0L) {
+            return ApiResult.Failure(
+                KaunokkiStrings.get(R.string.api_err_rate_limit, formatRetryWaitFi(activeCooldownMs)),
+                429
+            )
+        }
+
         return try {
             val resp = executeHttp(
                 method = method,
@@ -320,7 +409,15 @@ object DaisyApiClient {
                 authHeader = tokenBeforeCall
             )
 
-            if ((resp.code == 401 || resp.code == 403) && allowRetryAuth && store.hasCompleteCredentials()) {
+            if (resp.code == 429) {
+                val waitMs = recordRateLimit(cleanBase, resp.retryAfterMs)
+                return ApiResult.Failure(
+                    KaunokkiStrings.get(R.string.api_err_rate_limit, formatRetryWaitFi(waitMs)),
+                    429
+                )
+            }
+
+            if (resp.code == 401 && allowRetryAuth && store.hasCompleteCredentials()) {
                 val reAuthResult: ApiResult<Unit> = synchronized(authLock) {
                     val latestToken = store.getAuthHeader()
                     if (sessionEpoch.get() != epochBeforeCall || (!latestToken.isNullOrBlank() && latestToken != tokenBeforeCall)) {
@@ -341,23 +438,48 @@ object DaisyApiClient {
                 }
             }
 
+            if (resp.code == 403 && allowRetryAuth) {
+                // HTTP 403 voi johtua myös pääsynestosta tai WAF-säännöstä: yritetään vain istunnon uusimista, ei automaattista salasanakirjautumista.
+                val refreshResult: ApiResult<Unit> = synchronized(authLock) {
+                    val latestToken = store.getAuthHeader()
+                    if (sessionEpoch.get() != epochBeforeCall || (!latestToken.isNullOrBlank() && latestToken != tokenBeforeCall)) {
+                        ApiResult.Ok(Unit)
+                    } else {
+                        when (val r = refreshSession(cleanBase, latestToken, store)) {
+                            is ApiResult.Ok -> ApiResult.Ok(Unit)
+                            is ApiResult.AuthError -> r
+                            is ApiResult.Failure -> r
+                        }
+                    }
+                }
+                return when (refreshResult) {
+                    is ApiResult.Ok -> requestRaw(method, cleanBase, path, jsonBody, store, allowRetryAuth = false)
+                    is ApiResult.AuthError -> refreshResult
+                    is ApiResult.Failure -> refreshResult
+                }
+            }
+
             if (resp.code in 200..299) {
                 ApiResult.Ok(resp.body)
-            } else if (resp.code == 401 || resp.code == 403) {
-                ApiResult.AuthError("Istunto vanhentui (HTTP ${resp.code}).")
+            } else if (resp.code == 401) {
+                ApiResult.AuthError(KaunokkiStrings.get(R.string.api_err_session_expired_401))
+            } else if (resp.code == 403) {
+                ApiResult.AuthError(KaunokkiStrings.get(R.string.api_err_forbidden_403))
             } else {
                 val detail = extractHttpErrorDetail(resp.body)
                 val msg = if (!detail.isNullOrBlank()) {
-                    "Palvelinvirhe HTTP ${resp.code} ($path): $detail"
+                    KaunokkiStrings.get(R.string.api_err_server_http_detail, resp.code, path, detail)
                 } else {
-                    "Palvelinvirhe HTTP ${resp.code} ($path)"
+                    KaunokkiStrings.get(R.string.api_err_server_http, resp.code, path)
                 }
                 ApiResult.Failure(msg, resp.code)
             }
         } catch (_: UnknownHostException) {
-            ApiResult.Failure("Palvelimeen ei saada yhteyttä. Tarkista verkkoyhteys.")
+            ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_server_unreachable))
         } catch (e: Throwable) {
-            ApiResult.Failure("Verkkovirhe: ${e.message ?: "tuntematon virhe"}")
+            ApiResult.Failure(
+                KaunokkiStrings.get(R.string.api_err_network, e.message ?: KaunokkiStrings.get(R.string.error_unknown))
+            )
         }
     }
 
@@ -407,7 +529,7 @@ object DaisyApiClient {
         fun <T> safeJoin(future: CompletableFuture<ApiResult<T>>): ApiResult<T> =
             runCatching { future.join() }.getOrElse { e ->
                 val cause = e.cause ?: e
-                ApiResult.Failure("Yhteysvirhe: ${cause.message ?: "tuntematon virhe"}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_connection, cause.message ?: KaunokkiStrings.get(R.string.error_unknown)))
             }
 
         val childrenRes = safeJoin(childrenFuture)
@@ -480,7 +602,7 @@ object DaisyApiClient {
                         }
                     }
                 } catch (e: Throwable) {
-                    return ApiResult.Failure("Lasten tietojen jäsennys epäonnistui: ${e.message}")
+                    return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_children, e.message.orEmpty()))
                 }
             }
         }
@@ -491,7 +613,7 @@ object DaisyApiClient {
             is ApiResult.Ok -> try {
                 JSONObject(calRes.data)
             } catch (e: Throwable) {
-                return ApiResult.Failure("Kalenterin jäsennys epäonnistui: ${e.message}")
+                return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_calendar, e.message.orEmpty()))
             }
         }
 
@@ -825,9 +947,9 @@ object DaisyApiClient {
         specs: List<ReservationSpec>,
         deleteOld: Boolean
     ): ApiResult<String> {
-        if (specs.isEmpty()) return ApiResult.Failure("Ei tallennettavia päiviä.")
+        if (specs.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_no_days_to_save))
         val ids = if (targetChildIds.isNotEmpty()) targetChildIds else children.map { it.id }
-        if (ids.isEmpty()) return ApiResult.Failure("Lapsen tunnistetta ei löytynyt.")
+        if (ids.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_no_child_id))
         val specsByChild = ids.associateWith { specs }
         return saveChildReservationsMap(baseUrl, store, children, specsByChild, deleteOld)
     }
@@ -840,7 +962,7 @@ object DaisyApiClient {
         deleteOld: Boolean
     ): ApiResult<String> {
         val nonEmpty = specsByChild.filter { it.key.isNotBlank() && it.value.isNotEmpty() }
-        if (nonEmpty.isEmpty()) return ApiResult.Failure("Ei tallennettavia päiviä.")
+        if (nonEmpty.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_no_days_to_save))
         val allSpecs = nonEmpty.values.flatten()
         val firstDateFi = allSpecs.first().dateFi
 
@@ -896,22 +1018,29 @@ object DaisyApiClient {
                         val sickCount = allSpecs.filter { it.type == "S" }.map { it.dateFi }.distinct().size
                         val freeCount = allSpecs.filter { it.type == "A" }.map { it.dateFi }.distinct().size
                         val careCount = allSpecs.filter { it.type == "I" }.map { it.dateFi }.distinct().size
-                        val suffix = if (multiChild) " (${nonEmpty.size} lasta)" else ""
+                        val suffix = if (multiChild) {
+                            KaunokkiStrings.getQuantity(R.plurals.api_save_multi_child_suffix, nonEmpty.size, nonEmpty.size)
+                        } else ""
                         val summary = when {
                             sickCount > 0 && careCount == 0 && freeCount == 0 ->
-                                if (sickCount == 1) "Merkitty sairaaksi ($firstDateFi)$suffix" else "Merkitty sairaaksi $sickCount pv$suffix"
-                            careCount > 0 && freeCount > 0 -> "Tallennettu $careCount hoitopäivää ja $freeCount vapaata$suffix"
-                            freeCount > 0 -> "Merkitty vapaaksi $freeCount pv$suffix"
-                            careCount == 1 && allSpecs.size == 1 && !multiChild -> "Tallennettu ${allSpecs.first().startTime}–${allSpecs.first().endTime}"
-                            else -> "Tallennettu hoitoajat $careCount pv$suffix"
+                                if (sickCount == 1) KaunokkiStrings.get(R.string.api_save_sick_single, firstDateFi, suffix)
+                                else KaunokkiStrings.get(R.string.api_save_sick_multi, sickCount, suffix)
+                            careCount > 0 && freeCount > 0 ->
+                                KaunokkiStrings.get(R.string.api_save_care_and_free, careCount, freeCount, suffix)
+                            freeCount > 0 ->
+                                KaunokkiStrings.get(R.string.api_save_free_multi, freeCount, suffix)
+                            careCount == 1 && allSpecs.size == 1 && !multiChild ->
+                                KaunokkiStrings.get(R.string.api_save_single_time, allSpecs.first().startTime, allSpecs.first().endTime)
+                            else ->
+                                KaunokkiStrings.get(R.string.api_save_care_multi, careCount, suffix)
                         }
                         ApiResult.Ok(summary)
                     } else {
-                        val errDetail = errors?.opt(0)?.toString() ?: "Virhekoodi $codeVal"
-                        ApiResult.Failure("Tallennus ei onnistunut: $errDetail")
+                        val errDetail = errors?.opt(0)?.toString() ?: KaunokkiStrings.get(R.string.api_err_code, codeVal)
+                        ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_save_failed, errDetail))
                     }
                 } catch (e: Throwable) {
-                    ApiResult.Failure("Tallennusvastauksen käsittely epäonnistui: ${e.message}")
+                    ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_save_response, e.message.orEmpty()))
                 }
             }
         }
@@ -925,7 +1054,11 @@ object DaisyApiClient {
         dateFi: String,
         type: String // "S" = sairas, "A" = poissa
     ): ApiResult<String> {
-        val label = if (type == "S") "Merkitty sairaaksi ($dateFi)" else "Merkitty poissaolevaksi ($dateFi)"
+        val label = if (type == "S") {
+            KaunokkiStrings.get(R.string.status_marked_sick_date, dateFi)
+        } else {
+            KaunokkiStrings.get(R.string.status_marked_absent_date, dateFi)
+        }
         val specs = listOf(ReservationSpec(dateFi = dateFi, startTime = "08:00", endTime = "16:00", type = type))
         val first = saveReservations(
             baseUrl = baseUrl,
@@ -959,9 +1092,9 @@ object DaisyApiClient {
         targetChildIds: List<String>,
         days: List<CalendarDay>
     ): ApiResult<String> {
-        if (days.isEmpty()) return ApiResult.Failure("Ei poistettavia päiviä.")
+        if (days.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_no_days_to_delete))
         val ids = if (targetChildIds.isNotEmpty()) targetChildIds else children.map { it.id }
-        if (ids.isEmpty()) return ApiResult.Failure("Lapsen tunnistetta ei löytynyt.")
+        if (ids.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_no_child_id))
 
         val zone = ZoneId.systemDefault()
         val datesArr = JSONArray()
@@ -988,17 +1121,17 @@ object DaisyApiClient {
                 val errors = obj.optJSONArray("listErrors")
                 if (codeVal == 0 && (errors == null || errors.length() == 0)) {
                     val label = if (days.size == 1) {
-                        "Merkintä poistettu (${days.first().weekdayShort} ${days.first().dayMonthShort})"
+                        KaunokkiStrings.get(R.string.toast_entry_deleted, days.first().weekdayShort, days.first().dayMonthShort)
                     } else {
-                        "Poistettu merkinnät (${days.size} pv)"
+                        KaunokkiStrings.get(R.string.api_delete_multi_days, days.size)
                     }
                     ApiResult.Ok(label)
                 } else {
-                    val errDetail = errors?.opt(0)?.toString() ?: "Virhekoodi $codeVal"
-                    ApiResult.Failure("Poisto ei onnistunut: $errDetail")
+                    val errDetail = errors?.opt(0)?.toString() ?: KaunokkiStrings.get(R.string.api_err_code, codeVal)
+                    ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_delete_failed, errDetail))
                 }
             } catch (e: Throwable) {
-                ApiResult.Failure("Poistovastauksen käsittely epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_delete_response, e.message.orEmpty()))
             }
         }
     }
@@ -1164,30 +1297,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(out)
             } catch (e: Throwable) {
-                ApiResult.Failure("Kuukausikoosteen luku epäonnistui: ${e.message}")
-            }
-        }
-    }
-
-    fun fetchMonthSummary(
-        baseUrl: String,
-        store: KaunokkiStore,
-        yearMonthKey: String,
-        selectedChildId: String
-    ): ApiResult<ServerMonthSummary?> {
-        return when (val res = fetchMonthSummaries(baseUrl, store, yearMonthKey)) {
-            is ApiResult.AuthError -> res
-            is ApiResult.Failure -> res
-            is ApiResult.Ok -> {
-                val map = res.data
-                val picked = if (selectedChildId.isNotBlank()) {
-                    map[selectedChildId]
-                        ?: map.entries.firstOrNull { it.key.equals(selectedChildId, ignoreCase = true) }?.value
-                        ?: map.values.firstOrNull()
-                } else {
-                    map.values.firstOrNull()
-                }
-                ApiResult.Ok(picked)
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_summary, e.message.orEmpty()))
             }
         }
     }
@@ -1220,7 +1330,7 @@ object DaisyApiClient {
                     )
                 )
             } catch (e: Throwable) {
-                ApiResult.Failure("Tilastojen luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_stats, e.message.orEmpty()))
             }
         }
     }
@@ -1243,7 +1353,7 @@ object DaisyApiClient {
                     val recType = rec?.optString("Type", "")?.cleanNull() ?: ""
                     val recipientLabel = when {
                         recName.isBlank() -> ""
-                        recType.equals("group", ignoreCase = true) -> "Ryhmä $recName"
+                        recType.equals("group", ignoreCase = true) -> KaunokkiStrings.get(R.string.contacts_group_name, recName)
                         else -> recName
                     }
                     list.add(
@@ -1261,7 +1371,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(list)
             } catch (e: Throwable) {
-                ApiResult.Failure("Ilmoitusten luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_bulletins, e.message.orEmpty()))
             }
         }
     }
@@ -1287,7 +1397,7 @@ object DaisyApiClient {
                     out.add(
                         MessageThreadSummary(
                             threadId = o.optString("ThreadId", ""),
-                            title = o.optString("Title", "").cleanNull().ifBlank { "(Ei otsikkoa)" },
+                            title = o.optString("Title", "").cleanNull().ifBlank { KaunokkiStrings.get(R.string.messages_no_subject) },
                             preview = o.optString("PartContent", "").cleanNull().replace("\r\n", " ").replace("\n", " ").trim(),
                             senderName = sender,
                             newestSaved = o.optString("NewestSaved", "").cleanNull(),
@@ -1299,7 +1409,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(out)
             } catch (e: Throwable) {
-                ApiResult.Failure("Viestilistan luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_messages, e.message.orEmpty()))
             }
         }
     }
@@ -1351,7 +1461,7 @@ object DaisyApiClient {
                                 MessageAttachment(
                                     id = ao.optClean("Id", "$a"),
                                     fileName = ao.optClean("FileName")
-                                        .ifBlank { ao.optClean("Name", "Liite ${a + 1}") },
+                                        .ifBlank { ao.optClean("Name", KaunokkiStrings.get(R.string.messages_attachment_fallback, a + 1)) },
                                     fileType = ao.optClean("MimeType")
                                         .ifBlank { ao.optClean("FileType") }
                                 )
@@ -1383,7 +1493,7 @@ object DaisyApiClient {
                     )
                 )
             } catch (e: Throwable) {
-                ApiResult.Failure("Viestiketjun luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_thread, e.message.orEmpty()))
             }
         }
     }
@@ -1449,7 +1559,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(out)
             } catch (e: Throwable) {
-                ApiResult.Failure("Vastaanottajalistan luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_recipients, e.message.orEmpty()))
             }
         }
     }
@@ -1461,11 +1571,11 @@ object DaisyApiClient {
         title: String,
         content: String
     ): ApiResult<Unit> {
-        if (recipients.isEmpty()) return ApiResult.Failure("Valitse vähintään yksi vastaanottaja.")
+        if (recipients.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.messages_validation_recipient))
         val cleanTitle = title.trim()
         val cleanContent = content.trim()
-        if (cleanTitle.isEmpty()) return ApiResult.Failure("Syötä viestin otsikko.")
-        if (cleanContent.isEmpty()) return ApiResult.Failure("Kirjoita viestin sisältö.")
+        if (cleanTitle.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.messages_validation_subject))
+        if (cleanContent.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.messages_validation_body))
 
         val today = LocalDate.now()
         val startStr = "${today}T00:00:00"
@@ -1491,7 +1601,7 @@ object DaisyApiClient {
         return when (res) {
             is ApiResult.Ok -> {
                 val err = checkJsonOperationError(res.data)
-                if (err != null) ApiResult.Failure("Viestin lähetys epäonnistui: $err")
+                if (err != null) ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_send_message, err))
                 else ApiResult.Ok(Unit)
             }
             is ApiResult.AuthError -> res
@@ -1507,7 +1617,7 @@ object DaisyApiClient {
         content: String
     ): ApiResult<String?> {
         val cleanContent = content.trim()
-        if (cleanContent.isEmpty()) return ApiResult.Failure("Kirjoita vastauksen sisältö.")
+        if (cleanContent.isEmpty()) return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_reply_empty))
         val today = LocalDate.now()
         val startStr = "${today}T00:00:00"
         val endStr = "${today.plusYears(1)}T00:00:00"
@@ -1530,7 +1640,7 @@ object DaisyApiClient {
             is ApiResult.Failure -> res
             is ApiResult.Ok -> {
                 val err = checkJsonOperationError(res.data)
-                if (err != null) return ApiResult.Failure("Vastauksen lähetys epäonnistui: $err")
+                if (err != null) return ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_send_reply, err))
                 val returnedThreadId = runCatching {
                     val trimmed = res.data.trim()
                     if (trimmed.startsWith("{")) {
@@ -1628,7 +1738,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(out)
             } catch (e: Throwable) {
-                ApiResult.Failure("Päiväkotitietojen luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_centres, e.message.orEmpty()))
             }
         }
     }
@@ -1671,7 +1781,7 @@ object DaisyApiClient {
                     out.add(
                         DiscussionChildInfo(
                             childId = cid,
-                            childName = nameById[cid] ?: "Lapsi",
+                            childName = nameById[cid] ?: KaunokkiStrings.get(R.string.label_child_fallback),
                             bookableTimesAvailable = o.optBoolean("BookableTimesAvailable", false),
                             bookedTimesInFuture = o.optInt("BookedTimesInFuture", 0),
                             discussionsSummary = summaries
@@ -1680,7 +1790,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(out)
             } catch (e: Throwable) {
-                ApiResult.Failure("Keskusteluaikojen luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_discussions, e.message.orEmpty()))
             }
         }
     }
@@ -1726,7 +1836,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(out)
             } catch (e: Throwable) {
-                ApiResult.Failure("Kasvunkansion luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_growth, e.message.orEmpty()))
             }
         }
     }
@@ -1762,7 +1872,7 @@ object DaisyApiClient {
                 }
                 ApiResult.Ok(out)
             } catch (e: Throwable) {
-                ApiResult.Failure("Kansion kuvien luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_folder_images, e.message.orEmpty()))
             }
         }
     }
@@ -1800,9 +1910,9 @@ object DaisyApiClient {
                     for (i in 0 until laArr.length()) {
                         val la = laArr.optJSONObject(i) ?: continue
                         val combinedText = listOf(
-                            la.optString("Parent", "").cleanNull().takeIf { it.isNotBlank() }?.let { "Huoltaja: $it" },
-                            la.optString("Employee", "").cleanNull().takeIf { it.isNotBlank() }?.let { "Henkilökunta: $it" },
-                            la.optString("Child", "").cleanNull().takeIf { it.isNotBlank() }?.let { "Lapsi: $it" }
+                            la.optString("Parent", "").cleanNull().takeIf { it.isNotBlank() }?.let { KaunokkiStrings.get(R.string.vasu_role_guardian, it) },
+                            la.optString("Employee", "").cleanNull().takeIf { it.isNotBlank() }?.let { KaunokkiStrings.get(R.string.vasu_role_staff, it) },
+                            la.optString("Child", "").cleanNull().takeIf { it.isNotBlank() }?.let { KaunokkiStrings.get(R.string.vasu_role_child, it) }
                         ).filterNotNull().joinToString("\n\n")
                         learningAreas.add(
                             PlanTextBlock(
@@ -1844,9 +1954,9 @@ object DaisyApiClient {
                         otherPersonnel = o.optString("OtherPersonnel", "").cleanNull(),
                         groupObjectives = o.optString("GroupVasuObjectives", "").cleanNull(),
                         groupValues = o.optString("GroupVasuValues", "").cleanNull(),
-                        prepSectionTitle = o.optString("LearningAreasSectionTitle", "Keskustelun valmistavat havainnot").cleanNull(),
+                        prepSectionTitle = o.optString("LearningAreasSectionTitle", KaunokkiStrings.get(R.string.vasu_prep_default_title)).cleanNull(),
                         prepModified = o.optString("LearningAreasModificationDate", "").cleanNull(),
-                        discussionSectionTitle = o.optString("DiscussionSectionTitle", "Keskustelu").cleanNull(),
+                        discussionSectionTitle = o.optString("DiscussionSectionTitle", KaunokkiStrings.get(R.string.vasu_discussion_default_title)).cleanNull(),
                         discussionModified = o.optString("DiscussionModificationDate", "").cleanNull(),
                         learningAreas = learningAreas,
                         discussionObjectives = parseEvalBlocks(o.optJSONObject("DiscussionObjectives")),
@@ -1854,7 +1964,7 @@ object DaisyApiClient {
                     )
                 )
             } catch (e: Throwable) {
-                ApiResult.Failure("Varhaiskasvatussuunnitelman luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_vasu, e.message.orEmpty()))
             }
         }
     }
@@ -1933,7 +2043,7 @@ object DaisyApiClient {
             children.map { it.id to it.displayName }
         } else {
             val savedId = store.getSelectedChildId()
-            if (savedId.isNotBlank()) listOf(savedId to "Lapsi") else emptyList()
+            if (savedId.isNotBlank()) listOf(savedId to KaunokkiStrings.get(R.string.label_child_fallback)) else emptyList()
         }
 
         val childSections = mutableListOf<ChildPermissionsSection>()
@@ -2124,7 +2234,7 @@ object DaisyApiClient {
                     )
                 )
             } catch (e: Throwable) {
-                ApiResult.Failure("Lapsen tietojen luku epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_parse_child_profile, e.message.orEmpty()))
             }
         }
     }
@@ -2204,13 +2314,13 @@ object DaisyApiClient {
             is ApiResult.Ok -> try {
                 val obj = JSONObject(res.data)
                 if (obj.optBoolean("Success", false) || obj.optInt("ErrorCode", -1) == 0) {
-                    ApiResult.Ok("Huoltajan tiedot tallennettu")
+                    ApiResult.Ok(KaunokkiStrings.get(R.string.api_guardian_saved))
                 } else {
-                    val err = obj.optString("ErrorText", "").cleanNull().ifBlank { "Virhekoodi ${obj.optInt("ErrorCode", -1)}" }
-                    ApiResult.Failure("Tallennus epäonnistui: $err")
+                    val err = obj.optString("ErrorText", "").cleanNull().ifBlank { KaunokkiStrings.get(R.string.api_err_code, obj.optInt("ErrorCode", -1)) }
+                    ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_save_generic, err))
                 }
             } catch (e: Throwable) {
-                ApiResult.Failure("Vastauksen käsittely epäonnistui: ${e.message}")
+                ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_response_parse, e.message.orEmpty()))
             }
         }
     }
@@ -2240,8 +2350,8 @@ object DaisyApiClient {
             is ApiResult.Failure -> res
             is ApiResult.Ok -> {
                 val err = checkJsonOperationError(res.data)
-                if (err != null) ApiResult.Failure("Varahakijan lisäys epäonnistui: $err")
-                else ApiResult.Ok("Varahakija lisätty (${firstName.trim()} ${lastName.trim()})")
+                if (err != null) ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_backup_add, err))
+                else ApiResult.Ok(KaunokkiStrings.get(R.string.api_backup_added, "${firstName.trim()} ${lastName.trim()}".trim()))
             }
         }
     }
@@ -2271,8 +2381,8 @@ object DaisyApiClient {
             is ApiResult.Failure -> res
             is ApiResult.Ok -> {
                 val err = checkJsonOperationError(res.data)
-                if (err != null) ApiResult.Failure("Varahakijan päivitys epäonnistui: $err")
-                else ApiResult.Ok("Varahakijan tiedot päivitetty")
+                if (err != null) ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_backup_update, err))
+                else ApiResult.Ok(KaunokkiStrings.get(R.string.api_backup_updated))
             }
         }
     }
@@ -2289,8 +2399,8 @@ object DaisyApiClient {
             is ApiResult.Failure -> res
             is ApiResult.Ok -> {
                 val err = checkJsonOperationError(res.data)
-                if (err != null) ApiResult.Failure("Varahakijan poisto epäonnistui: $err")
-                else ApiResult.Ok("Varahakija poistettu")
+                if (err != null) ApiResult.Failure(KaunokkiStrings.get(R.string.api_err_backup_delete, err))
+                else ApiResult.Ok(KaunokkiStrings.get(R.string.api_backup_deleted))
             }
         }
     }
@@ -2307,8 +2417,13 @@ object DaisyApiClient {
         var url: String? = null
         for (k in urlKeys) {
             val v = obj.optString(k, "").cleanNull()
-            if (v.startsWith("http://", ignoreCase = true) || v.startsWith("https://", ignoreCase = true) || v.startsWith("/")) {
-                url = v
+            val safeUrl = when {
+                v.startsWith("https://", ignoreCase = true) || v.startsWith("/") -> v
+                v.startsWith("http://", ignoreCase = true) -> "https://" + v.substring(7)
+                else -> null
+            }
+            if (safeUrl != null) {
+                url = safeUrl
                 break
             }
         }

@@ -70,6 +70,10 @@ import fi.kaunokki.v2.ui.theme.LocalKaunokkiColors
 import fi.kaunokki.v2.ui.theme.SubScreenTopBar
 import android.widget.Toast
 import fi.kaunokki.v2.data.KaunokkiShareHelper
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 private fun dialPhoneNumber(context: Context, rawPhone: String) {
     val cleaned = rawPhone.trim()
@@ -90,7 +94,8 @@ internal fun ContactsSubScreen(
     onSaveGuardian: (childId: String, GuardianContactInfo) -> Unit,
     onSaveBackupPerson: (childId: String, existing: BackupPersonInfo?, firstName: String, lastName: String, phone: String) -> Unit,
     onDeleteBackupPerson: (childId: String, String) -> Unit,
-    onOpenBrowser: () -> Unit
+    onOpenBrowser: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val kk = LocalKaunokkiColors.current
@@ -134,10 +139,11 @@ internal fun ContactsSubScreen(
             .kaunokkiScreenBackdrop()
     ) {
         SubScreenTopBar(
-            title = "Päiväkoti & perhe",
+            title = stringResource(R.string.hub_contacts_title),
             onBack = onBack,
             onRefresh = onRefresh,
             onOpenBrowser = onOpenBrowser,
+            onOpenSettings = onOpenSettings,
             showChildSwitcher = state.showChildSwitcher,
             children = state.children,
             selectedChildId = state.selectedChildId,
@@ -151,12 +157,14 @@ internal fun ContactsSubScreen(
             onRefresh = onRefresh,
             modifier = Modifier
                 .weight(1f)
+                .widthIn(max = 760.dp)
                 .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
         ) {
             if (visibleCentres.isEmpty() && profilesToShow.isEmpty() && !state.contactsLoading) {
                 EmptyStateBox(
-                    message = "Päiväkoti- ja perhetietoja ei saatu ladattua. Tarkista tiedot verkkosivuilta selaimessa.",
-                    actionLabel = "Yritä uudelleen",
+                    message = stringResource(R.string.contacts_empty_message),
+                    actionLabel = stringResource(R.string.action_retry),
                     onAction = onRefresh
                 )
             } else {
@@ -169,7 +177,7 @@ internal fun ContactsSubScreen(
                 KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = c.centreName.ifBlank { "Päiväkoti" },
+                            text = c.centreName.ifBlank { stringResource(R.string.nav_daycare) },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -184,7 +192,7 @@ internal fun ContactsSubScreen(
                         if (c.centreAddress.isNotBlank()) {
                             ActionInfoRow(
                                 icon = KaunokkiIcons.LocationOn,
-                                label = "Osoite",
+                                label = stringResource(R.string.contacts_address_label),
                                 value = c.centreAddress,
                                 onClick = {
                                     val uri = Uri.parse("geo:0,0?q=" + Uri.encode(c.centreAddress))
@@ -195,7 +203,7 @@ internal fun ContactsSubScreen(
                         if (c.centrePhone.isNotBlank()) {
                             ActionInfoRow(
                                 icon = KaunokkiIcons.Phone,
-                                label = "Päiväkoti",
+                                label = stringResource(R.string.nav_daycare),
                                 value = c.centrePhone,
                                 onClick = {
                                     dialPhoneNumber(context, c.centrePhone)
@@ -205,7 +213,7 @@ internal fun ContactsSubScreen(
                         if (c.managerName.isNotBlank()) {
                             ActionInfoRow(
                                 icon = KaunokkiIcons.Phone,
-                                label = "Johtaja: ${c.managerName}",
+                                label = stringResource(R.string.contacts_manager_label, c.managerName),
                                 value = c.managerPhone.ifBlank { "—" },
                                 onClick = {
                                     if (c.managerPhone.isNotBlank()) {
@@ -218,7 +226,7 @@ internal fun ContactsSubScreen(
                         c.groups.forEach { g ->
                             HorizontalDivider(color = kk.subtleBorder)
                             Text(
-                                text = "Ryhmä ${g.groupName}",
+                                text = stringResource(R.string.contacts_group_name, g.groupName),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -233,7 +241,7 @@ internal fun ContactsSubScreen(
                             if (g.groupPhone.isNotBlank()) {
                                 ActionInfoRow(
                                     icon = KaunokkiIcons.Phone,
-                                    label = "Ryhmän puhelin",
+                                    label = stringResource(R.string.contacts_group_phone_label),
                                     value = g.groupPhone,
                                     onClick = {
                                         dialPhoneNumber(context, g.groupPhone)
@@ -243,7 +251,7 @@ internal fun ContactsSubScreen(
                             g.children.forEach { kid ->
                                 val range = listOf(kid.start, kid.end).filter { it.isNotBlank() }.joinToString(" – ")
                                 Text(
-                                    text = "${kid.childName} (sijoitus $range)",
+                                    text = stringResource(R.string.contacts_child_placement, kid.childName, range),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -255,13 +263,17 @@ internal fun ContactsSubScreen(
 
             val multiProfiles = profilesToShow.size > 1
             profilesToShow.forEach { (childInfo, profile) ->
-                val childSuffix = if (multiProfiles && childInfo != null) " · ${childInfo.displayName}" else ""
+                val namedChild = multiProfiles && childInfo != null
                 if (profile.allergy.isNotBlank() || profile.guardians.isNotEmpty()) {
                     item(key = "family_guardians_card_${profile.childId}") {
                         KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "Huoltajat ja lapsen tiedot$childSuffix",
+                                    text = if (namedChild && childInfo != null) {
+                                        stringResource(R.string.contacts_guardians_title_child, childInfo.displayName)
+                                    } else {
+                                        stringResource(R.string.contacts_guardians_title)
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -273,7 +285,7 @@ internal fun ContactsSubScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = "Allergiat / ruokavalio: ${profile.allergy}",
+                                            text = stringResource(R.string.contacts_allergy_label, profile.allergy),
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = kk.warnOnContainer,
@@ -296,7 +308,7 @@ internal fun ContactsSubScreen(
                                         IconButton(onClick = { editingGuardian = profile.childId to g }) {
                                             Icon(
                                                 KaunokkiIcons.Edit,
-                                                contentDescription = "Muokkaa huoltajan tietoja",
+                                                contentDescription = stringResource(R.string.contacts_edit_guardian_cd),
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(19.dp)
                                             )
@@ -305,11 +317,11 @@ internal fun ContactsSubScreen(
                                     if (g.email.isNotBlank()) {
                                         ActionInfoRow(
                                             icon = KaunokkiIcons.Email,
-                                            label = "Sähköposti",
+                                            label = stringResource(R.string.contacts_email_label),
                                             value = g.email,
                                             onClick = {
                                                 if (!KaunokkiShareHelper.openEmail(context, g.email)) {
-                                                    Toast.makeText(context, "Sähköpostisovellusta ei löytynyt.", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, context.getString(R.string.toast_email_app_missing), Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         )
@@ -317,7 +329,7 @@ internal fun ContactsSubScreen(
                                     if (g.phone.isNotBlank()) {
                                         ActionInfoRow(
                                             icon = KaunokkiIcons.Phone,
-                                            label = "Puhelin",
+                                            label = stringResource(R.string.contacts_phone_label),
                                             value = g.phone,
                                             onClick = {
                                                 dialPhoneNumber(context, g.phone)
@@ -327,7 +339,7 @@ internal fun ContactsSubScreen(
                                     if (g.workPhone.isNotBlank()) {
                                         ActionInfoRow(
                                             icon = KaunokkiIcons.Phone,
-                                            label = "Työpuhelin",
+                                            label = stringResource(R.string.contacts_work_phone_label),
                                             value = g.workPhone,
                                             onClick = {
                                                 dialPhoneNumber(context, g.workPhone)
@@ -349,7 +361,11 @@ internal fun ContactsSubScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Varahakijat$childSuffix",
+                                    text = if (namedChild && childInfo != null) {
+                                        stringResource(R.string.contacts_backups_title_child, childInfo.displayName)
+                                    } else {
+                                        stringResource(R.string.contacts_backups_title)
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -357,12 +373,12 @@ internal fun ContactsSubScreen(
                                 TextButton(onClick = { editingBackup = Triple(true, profile.childId, null) }) {
                                     Icon(KaunokkiIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Lisää")
+                                    Text(stringResource(R.string.action_add))
                                 }
                             }
                             if (profile.backupPersons.isEmpty()) {
                                 Text(
-                                    text = "Ei lisättyjä varahakijoita.",
+                                    text = stringResource(R.string.contacts_backups_empty),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -387,7 +403,7 @@ internal fun ContactsSubScreen(
                                             ) {
                                                 Icon(
                                                     KaunokkiIcons.Phone,
-                                                    contentDescription = "Soita",
+                                                    contentDescription = stringResource(R.string.action_call),
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(19.dp)
                                                 )
@@ -396,7 +412,7 @@ internal fun ContactsSubScreen(
                                         IconButton(onClick = { editingBackup = Triple(true, profile.childId, bp) }) {
                                             Icon(
                                                 KaunokkiIcons.Edit,
-                                                contentDescription = "Muokkaa varahakijaa",
+                                                contentDescription = stringResource(R.string.contacts_edit_backup_cd),
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(19.dp)
                                             )
@@ -473,7 +489,7 @@ private fun GuardianEditorSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Muokkaa huoltajan tietoja",
+                text = stringResource(R.string.contacts_edit_guardian_cd),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -486,7 +502,7 @@ private fun GuardianEditorSheet(
             OutlinedTextField(
                 value = phone,
                 onValueChange = { phone = it },
-                label = { Text("Puhelinnumero") },
+                label = { Text(stringResource(R.string.contacts_phone_number_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
                 keyboardActions = nextAction,
@@ -496,7 +512,7 @@ private fun GuardianEditorSheet(
             OutlinedTextField(
                 value = workPhone,
                 onValueChange = { workPhone = it },
-                label = { Text("Työpuhelin (valinnainen)") },
+                label = { Text(stringResource(R.string.contacts_work_phone_optional_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
                 keyboardActions = nextAction,
@@ -506,7 +522,7 @@ private fun GuardianEditorSheet(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Sähköposti") },
+                label = { Text(stringResource(R.string.contacts_email_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                 keyboardActions = nextAction,
@@ -516,7 +532,7 @@ private fun GuardianEditorSheet(
             OutlinedTextField(
                 value = street,
                 onValueChange = { street = it },
-                label = { Text("Katuosoite") },
+                label = { Text(stringResource(R.string.contacts_street_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 keyboardActions = nextAction,
@@ -530,7 +546,7 @@ private fun GuardianEditorSheet(
                 OutlinedTextField(
                     value = postal,
                     onValueChange = { postal = it },
-                    label = { Text("Postinumero") },
+                    label = { Text(stringResource(R.string.contacts_postal_code_label)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     keyboardActions = nextAction,
@@ -540,7 +556,7 @@ private fun GuardianEditorSheet(
                 OutlinedTextField(
                     value = city,
                     onValueChange = { city = it },
-                    label = { Text("Postitoimipaikka") },
+                    label = { Text(stringResource(R.string.contacts_city_label)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -554,7 +570,7 @@ private fun GuardianEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Push-ilmoitukset", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.contacts_push_notifications), style = MaterialTheme.typography.bodyMedium)
                 Switch(checked = allowPush, onCheckedChange = { allowPush = it }, colors = kaunokkiSwitchColors())
             }
             Row(
@@ -562,14 +578,14 @@ private fun GuardianEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Sähköposti-ilmoitukset", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.contacts_email_notifications), style = MaterialTheme.typography.bodyMedium)
                 Switch(checked = allowEmail, onCheckedChange = { allowEmail = it }, colors = kaunokkiSwitchColors())
             }
 
             Spacer(Modifier.height(4.dp))
             KaunokkiSheetActions(
                 onCancel = onDismiss,
-                confirmLabel = "Tallenna",
+                confirmLabel = stringResource(R.string.action_save),
                 onConfirm = {
                     val fullAddr = listOf(
                         street.trim(),
@@ -623,14 +639,14 @@ private fun BackupPersonEditorSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = if (existing == null) "Lisää varahakija" else "Muokkaa varahakijaa",
+                text = if (existing == null) stringResource(R.string.contacts_add_backup_title) else stringResource(R.string.contacts_edit_backup_cd),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             OutlinedTextField(
                 value = firstName,
                 onValueChange = { firstName = it },
-                label = { Text("Etunimi") },
+                label = { Text(stringResource(R.string.contacts_first_name_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 keyboardActions = nextAction,
@@ -640,7 +656,7 @@ private fun BackupPersonEditorSheet(
             OutlinedTextField(
                 value = lastName,
                 onValueChange = { lastName = it },
-                label = { Text("Sukunimi") },
+                label = { Text(stringResource(R.string.contacts_last_name_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 keyboardActions = nextAction,
@@ -650,7 +666,7 @@ private fun BackupPersonEditorSheet(
             OutlinedTextField(
                 value = phone,
                 onValueChange = { phone = it },
-                label = { Text("Puhelinnumero") },
+                label = { Text(stringResource(R.string.contacts_phone_number_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -663,13 +679,13 @@ private fun BackupPersonEditorSheet(
                 TextButton(onClick = { confirmDelete = true }) {
                     Icon(KaunokkiIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.width(6.dp))
-                    Text("Poista varahakija", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.contacts_delete_backup_button), color = MaterialTheme.colorScheme.error)
                 }
             }
 
             KaunokkiSheetActions(
                 onCancel = onDismiss,
-                confirmLabel = "Tallenna",
+                confirmLabel = stringResource(R.string.action_save),
                 confirmEnabled = valid,
                 onConfirm = { if (valid) onSave(firstName.trim(), lastName.trim(), phone.trim()) }
             )
@@ -678,9 +694,9 @@ private fun BackupPersonEditorSheet(
 
     if (confirmDelete && existing != null && existing.id.isNotBlank()) {
         KaunokkiConfirmDialog(
-            title = "Poista varahakija?",
-            text = "Poistetaanko varahakija ${existing.displayName}?",
-            confirmLabel = "Poista",
+            title = stringResource(R.string.contacts_delete_backup_title),
+            text = stringResource(R.string.contacts_delete_backup_confirm, existing.displayName),
+            confirmLabel = stringResource(R.string.action_delete),
             onConfirm = {
                 confirmDelete = false
                 onDelete(existing.id)
@@ -723,14 +739,15 @@ internal fun DiscussionsSubScreen(
     state: KaunokkiUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenBrowser: () -> Unit
+    onOpenBrowser: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .kaunokkiScreenBackdrop()
     ) {
-        SubScreenTopBar("Keskusteluajat", onBack, onRefresh, onOpenBrowser)
+        SubScreenTopBar(stringResource(R.string.hub_discussions_title), onBack, onRefresh, onOpenBrowser, onOpenSettings = onOpenSettings)
         if (state.discussionsLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
         PullToRefreshBox(
@@ -742,8 +759,8 @@ internal fun DiscussionsSubScreen(
         ) {
             if (state.discussions.isEmpty() && !state.discussionsLoading) {
                 EmptyStateBox(
-                    message = "Keskusteluaikoja ei saatu ladattua tai niitä ei ole avoinna. Tarkista ja varaa ajat verkkosivuilta selaimessa.",
-                    actionLabel = "Avaa selaimessa",
+                    message = stringResource(R.string.discussions_empty_message),
+                    actionLabel = stringResource(R.string.action_open_in_browser),
                     onAction = onOpenBrowser
                 )
             } else {
@@ -763,7 +780,11 @@ internal fun DiscussionsSubScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = if (item.bookableTimesAvailable) "Aikoja varattavissa" else "Ei varattavia aikoja",
+                                    text = if (item.bookableTimesAvailable) {
+                                        stringResource(R.string.discussions_times_available)
+                                    } else {
+                                        stringResource(R.string.discussions_no_times_available)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(12.dp)
@@ -775,7 +796,11 @@ internal fun DiscussionsSubScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = if (item.bookedTimesInFuture > 0) "${item.bookedTimesInFuture} aktiivista varausta" else "Ei aktiivisia varauksia",
+                                    text = if (item.bookedTimesInFuture > 0) {
+                                        pluralStringResource(R.plurals.discussions_active_bookings, item.bookedTimesInFuture, item.bookedTimesInFuture)
+                                    } else {
+                                        stringResource(R.string.discussions_no_active_bookings)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(12.dp)
@@ -791,7 +816,7 @@ internal fun DiscussionsSubScreen(
                                 shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Varaa keskusteluaika selaimessa")
+                                Text(stringResource(R.string.discussions_book_in_browser))
                             }
                         }
                     }

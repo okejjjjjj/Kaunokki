@@ -8,6 +8,8 @@ import fi.kaunokki.v2.data.ReservationSpec
 import fi.kaunokki.v2.data.ServerMonthSummary
 import fi.kaunokki.v2.data.TimeFormatHelper
 import java.time.LocalDate
+import fi.kaunokki.v2.R
+import fi.kaunokki.v2.data.KaunokkiStrings
 
 internal data class CopyWeekMultiChildResult(
     val specsByChild: Map<String, List<ReservationSpec>>,
@@ -152,7 +154,7 @@ internal object CalendarDomainHelper {
 
         val safeBack = sourceWeeksBack.coerceIn(1, 6)
         val safeRepeat = repeatWeeks.coerceIn(1, 4)
-        val emptyReason = if (safeBack == 1) "Ed. viikko tyhjä" else "$safeBack vk sitten tyhjä"
+        val emptyReason = if (safeBack == 1) KaunokkiStrings.get(R.string.copy_skip_prev_week_empty) else KaunokkiStrings.get(R.string.copy_skip_weeks_ago_empty, safeBack)
         val out = mutableListOf<CopyWeekPreviewItem>()
 
         for (wOffset in 0 until safeRepeat) {
@@ -181,9 +183,9 @@ internal object CalendarDomainHelper {
                     source.isAbsent
                 }
                 val skipReason = when {
-                    !target.canEdit -> "Lukittu"
-                    hasTargetCompDay -> "Hyvityspäivä"
-                    target.isWeekend && !includeWeekends && !anyCare -> "Viikonloppu"
+                    !target.canEdit -> KaunokkiStrings.get(R.string.status_locked)
+                    hasTargetCompDay -> KaunokkiStrings.get(R.string.day_status_comp_day)
+                    target.isWeekend && !includeWeekends && !anyCare -> KaunokkiStrings.get(R.string.copy_skip_weekend)
                     !anyCare && !anyFree -> emptyReason
                     else -> null
                 }
@@ -412,16 +414,17 @@ internal object CalendarDomainHelper {
             val ivText = ivs.joinToString(" & ") { "${it.start}–${it.end}" }
             "$dayLabel $ivText"
         }
-        val suffix = if (expanded.size > 4) " (+${expanded.size - 4} pv)" else ""
+        val suffix = if (expanded.size > 4) KaunokkiStrings.get(R.string.overnight_preview_more_days, expanded.size - 4) else ""
+        val joined = parts.joinToString(" · ")
         return when {
             selectedDatesFi.size > 1 && effExtra > 0 ->
-                "Yövuoroputki (${selectedDatesFi.size} yötä → ${expanded.size} pv): ${parts.joinToString(" · ")}$suffix"
+                KaunokkiStrings.getQuantity(R.plurals.overnight_preview_streak, selectedDatesFi.size, selectedDatesFi.size, expanded.size, joined, suffix)
             effExtra > 1 ->
-                "Usean yön hoito: ${parts.joinToString(" · ")}$suffix"
+                KaunokkiStrings.get(R.string.overnight_preview_multi_night, joined, suffix)
             effExtra == 1 ->
-                "Yön yli (pilkotaan automaattisesti): ${parts.joinToString(" · ")}"
+                KaunokkiStrings.get(R.string.overnight_preview_split, joined)
             else ->
-                "Päättyy keskiyöhön: ${parts.joinToString(" · ")}"
+                KaunokkiStrings.get(R.string.overnight_preview_midnight, joined)
         }
     }
 
@@ -514,9 +517,9 @@ internal object CalendarDomainHelper {
             if (noWeekend.isNotEmpty()) {
                 if (isMultiChildContext) {
                     val names = noWeekend.joinToString(", ") { it.displayName }
-                    warnings.add("Huom: $names – sijoituksessa ei ole viikonloppuhoitoa.")
+                    warnings.add(KaunokkiStrings.get(R.string.placement_warn_no_weekend_multi, names))
                 } else {
-                    warnings.add("Päiväkodin tiedoissa ei ole viikonloppuhoitoa. Tallennus on silti sallittu.")
+                    warnings.add(KaunokkiStrings.get(R.string.placement_warn_no_weekend_single))
                 }
             }
         }
@@ -525,7 +528,7 @@ internal object CalendarDomainHelper {
             val noRtc = targetChildren.filter { !it.hasRoundTheClock }
             if (noRtc.isNotEmpty()) {
                 val names = noRtc.joinToString(", ") { it.displayName }
-                warnings.add("Huom: $names – sijoitus ei ole ympärivuorokautista vuorohoitoa.")
+                warnings.add(KaunokkiStrings.get(R.string.placement_warn_no_rtc_multi, names))
             }
         }
 
@@ -539,13 +542,13 @@ internal object CalendarDomainHelper {
             if (outside.isNotEmpty()) {
                 val uniqueOpenTimes = outside.map { it.second }.distinct()
                 if (!isMultiChildContext) {
-                    warnings.add("Valittu aika ylittää päiväkodin ilmoitetun aukiolon (${uniqueOpenTimes.first()}). Tallennus on silti sallittu.")
+                    warnings.add(KaunokkiStrings.get(R.string.placement_warn_outside_open_single, uniqueOpenTimes.first()))
                 } else if (uniqueOpenTimes.size == 1) {
                     val names = outside.joinToString(", ") { it.first.displayName }
-                    warnings.add("Aukioloajan (${uniqueOpenTimes.first()}) ulkopuolella: $names.")
+                    warnings.add(KaunokkiStrings.get(R.string.placement_warn_outside_open_multi_same, uniqueOpenTimes.first(), names))
                 } else {
                     val details = outside.joinToString("; ") { "${it.first.displayName} (${it.second})" }
-                    warnings.add("Ilmoitetun aukioloajan ulkopuolella: $details.")
+                    warnings.add(KaunokkiStrings.get(R.string.placement_warn_outside_open_multi_diff, details))
                 }
             }
         }

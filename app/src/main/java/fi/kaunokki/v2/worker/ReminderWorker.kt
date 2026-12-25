@@ -35,6 +35,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
+import fi.kaunokki.v2.data.KaunokkiStrings
 
 class ReminderWorker(
     context: Context,
@@ -54,15 +55,28 @@ class ReminderWorker(
                 httpCode == 410 ||
                 httpCode == 429 ||
                 rawMessage.contains("ei vastaa DaisyFamily-rajapinnalta", ignoreCase = true) ||
-                rawMessage.contains("luku epäonnistui", ignoreCase = true)
+                rawMessage.contains(KaunokkiStrings.get(R.string.api_err_not_daisy), ignoreCase = true) ||
+                rawMessage.contains("luku epäonnistui", ignoreCase = true) ||
+                rawMessage.contains("failed to parse", ignoreCase = true) ||
+                rawMessage.contains("failed to read", ignoreCase = true) ||
+                rawMessage.contains("misslyckades", ignoreCase = true)
     }
 
     override fun doWork(): Result {
+        KaunokkiStrings.init(applicationContext)
         val store = KaunokkiStore(applicationContext)
         val cache = KaunokkiCache(applicationContext)
         val baseUrl = store.getBaseUrl()
 
         if (baseUrl.isNullOrBlank() || !store.hasCompleteCredentials() || !store.isNotificationsEnabled()) {
+            return Result.success()
+        }
+        if (store.isBgAuthPaused()) {
+            cancelScheduled(applicationContext)
+            return Result.success()
+        }
+        if (store.getBgBackoffUntilMs() > System.currentTimeMillis()) {
+            scheduleNextRun(context = applicationContext, replace = true, fromDoWork = true, isQuickRetry = false)
             return Result.success()
         }
 
@@ -104,6 +118,7 @@ class ReminderWorker(
                 is ApiResult.AuthError -> {
                     handleConnectionFailure(
                         store = store,
+                        baseUrl = baseUrl,
                         failure = SyncFailureInfo(isAuthError = true, httpCode = 401, rawMessage = session.message),
                         allowedNow = allowedByWindow
                     )
@@ -112,6 +127,7 @@ class ReminderWorker(
                 is ApiResult.Failure -> {
                     scheduleQuickRetry = handleConnectionFailure(
                         store = store,
+                        baseUrl = baseUrl,
                         failure = SyncFailureInfo(isAuthError = false, httpCode = session.httpCode, rawMessage = session.message),
                         allowedNow = allowedByWindow
                     )
@@ -160,16 +176,20 @@ class ReminderWorker(
                                 store.getLastFinalLockNotifDate() != todayIso
                             if (allowedByWindow && (!alreadyNotifiedToday || allowFinalDayExtra)) {
                                 val includeWeekends = store.isOpenWeekend() || store.isRoundTheClock() || store.isIncludeWeekendsOverride()
-                                val dayWord = if (includeWeekends) "päivältä" else "arkipäivältä"
                                 val countdown = TimeFormatHelper.formatLockCountdown(shortestLock, cutoffHour)
                                 val deadline = TimeFormatHelper.formatLockDeadline(shortestLock, cutoffHour)
-                                val detail = countdown ?: deadline?.let { "lukittuu $it" }
-                                    ?: store.getPeriodLabel().ifBlank { "lukittuvalla jaksolla" }
+                                val detail = countdown ?: deadline?.let { KaunokkiStrings.get(R.string.notif_detail_locks_at_lower, it) }
+                                    ?: store.getPeriodLabel().ifBlank { KaunokkiStrings.get(R.string.notif_detail_in_lock_window) }
+                                val missingMsg = if (includeWeekends) {
+                                    KaunokkiStrings.getQuantity(R.plurals.notif_missing_days_body, missingCount, missingCount, detail)
+                                } else {
+                                    KaunokkiStrings.getQuantity(R.plurals.notif_missing_weekdays_body, missingCount, missingCount, detail)
+                                }
 
                                 showNotification(
                                     context = applicationContext,
-                                    title = "Hoitovuoroja puuttuu",
-                                    message = "$missingCount $dayWord puuttuu hoitovaraus tai vapaa ($detail).",
+                                    title = KaunokkiStrings.get(R.string.notif_missing_title),
+                                    message = missingMsg,
                                     notificationId = NOTIF_ID_MISSING,
                                     channelId = CHANNEL_REMINDERS,
                                     targetDestination = TARGET_CALENDAR
@@ -206,6 +226,7 @@ class ReminderWorker(
             if (firstFailure != null && (!anySuccess || firstFailure.isImmediate)) {
                 scheduleQuickRetry = handleConnectionFailure(
                     store = store,
+                    baseUrl = baseUrl,
                     failure = firstFailure,
                     allowedNow = allowedByWindow
                 )
@@ -227,14 +248,42 @@ class ReminderWorker(
 
     private fun handleConnectionFailure(
         store: KaunokkiStore,
+        baseUrl: String,
         failure: SyncFailureInfo,
         allowedNow: Boolean
     ): Boolean {
         val nextCount = store.getBgConsecutiveFailures() + 1
         store.saveBgConsecutiveFailures(nextCount)
+        val rng = ThreadLocalRandom.current()
 
-        if (!failure.isImmediate && nextCount < 2) {
+        if (failure.isAuthError) {
+            // Pysäytetään taustakyselyt heti kirjautumisvirheessä, ettei tili lukkiudu tai kuormitu turhaan.
+            store.saveBgAuthPaused(true)
+            store.saveBgBackoffUntilMs(0L)
+        } else if (failure.httpCode == 429) {
+            val serverRemainMs = DaisyApiClient.getRateLimitRemainingMs(baseUrl)
+            val serverMin = if (serverRemainMs > 0L) {
+                ((serverRemainMs + 59_999L) / 60_000L).coerceIn(15L, 24L * 60L)
+            } else {
+                0L
+            }
+            val expMin = when (nextCount) {
+                1 -> rng.nextLong(60L, 121L)
+                2 -> rng.nextLong(240L, 361L)
+                3 -> rng.nextLong(480L, 721L)
+                else -> rng.nextLong(1200L, 1441L)
+            }
+            val backoffMin = maxOf(expMin, serverMin).coerceAtMost(24L * 60L)
+            store.saveBgBackoffUntilMs(System.currentTimeMillis() + backoffMin * 60_000L)
+        } else if (!failure.isImmediate && nextCount < 2) {
             return true
+        } else {
+            val expMin = when {
+                nextCount <= 2 -> rng.nextLong(240L, 361L)
+                nextCount == 3 -> rng.nextLong(480L, 721L)
+                else -> rng.nextLong(1200L, 1441L)
+            }
+            store.saveBgBackoffUntilMs(System.currentTimeMillis() + expMin * 60_000L)
         }
 
         val reasonText = describeConnectionFailure(
@@ -249,7 +298,7 @@ class ReminderWorker(
         if (allowedNow && !alreadySameToday) {
             showNotification(
                 context = applicationContext,
-                title = "Yhteys DaisyFamilyyn epäonnistui",
+                title = KaunokkiStrings.get(R.string.notif_conn_err_title),
                 message = reasonText,
                 notificationId = NOTIF_ID_CONNECTION_ERROR,
                 channelId = CHANNEL_UPDATES,
@@ -310,14 +359,14 @@ class ReminderWorker(
                         val prevUnread = store.getLastNotifiedUnreadThreads()
                         if (stats.unreadThreads > prevUnread && stats.unreadThreads > 0) {
                             if (allowedNow) {
-                                val msg = if (stats.unreadThreads == 1) {
-                                    "Sinulla on 1 lukematon viestiketju DaisyFamilyssä."
-                                } else {
-                                    "Sinulla on ${stats.unreadThreads} lukematonta viestiketjua DaisyFamilyssä."
-                                }
+                                val msg = KaunokkiStrings.getQuantity(
+                                    R.plurals.notif_unread_messages_body,
+                                    stats.unreadThreads,
+                                    stats.unreadThreads
+                                )
                                 showNotification(
                                     context = applicationContext,
-                                    title = "Uusia viestejä",
+                                    title = KaunokkiStrings.get(R.string.notif_unread_messages_title),
                                     message = msg,
                                     notificationId = NOTIF_ID_MESSAGES,
                                     channelId = CHANNEL_UPDATES,
@@ -334,14 +383,14 @@ class ReminderWorker(
                         val prevPerms = store.getLastNotifiedPermissions()
                         if (stats.unansweredPermissions > prevPerms && stats.unansweredPermissions > 0) {
                             if (allowedNow) {
-                                val msg = if (stats.unansweredPermissions == 1) {
-                                    "1 lupa tai suostumus odottaa vastausta."
-                                } else {
-                                    "${stats.unansweredPermissions} lupaa tai suostumusta odottaa vastausta."
-                                }
+                                val msg = KaunokkiStrings.getQuantity(
+                                    R.plurals.notif_permissions_body,
+                                    stats.unansweredPermissions,
+                                    stats.unansweredPermissions
+                                )
                                 showNotification(
                                     context = applicationContext,
-                                    title = "Vastaamattomia lupia",
+                                    title = KaunokkiStrings.get(R.string.notif_permissions_title),
                                     message = msg,
                                     notificationId = NOTIF_ID_PERMISSIONS,
                                     channelId = CHANNEL_UPDATES,
@@ -360,8 +409,12 @@ class ReminderWorker(
                             if (allowedNow) {
                                 showNotification(
                                     context = applicationContext,
-                                    title = "Keskusteluaikoja avautunut",
-                                    message = "Päiväkodilla on ${stats.availableDiscussionDates} varattavaa keskusteluaikaa.",
+                                    title = KaunokkiStrings.get(R.string.notif_discussions_title),
+                                    message = KaunokkiStrings.getQuantity(
+                                        R.plurals.notif_discussions_body,
+                                        stats.availableDiscussionDates,
+                                        stats.availableDiscussionDates
+                                    ),
                                     notificationId = NOTIF_ID_DISCUSSIONS,
                                     channelId = CHANNEL_UPDATES,
                                     targetDestination = TARGET_DISCUSSIONS
@@ -401,12 +454,11 @@ class ReminderWorker(
                             val body = when {
                                 brandNew.size == 1 && first.title.isNotBlank() ->
                                     listOf(first.recipientName, first.title).filter { it.isNotBlank() }.joinToString(" · ")
-                                brandNew.size == 1 -> "Päiväkodilta on uusi ilmoitus."
-                                else -> "${brandNew.size} uutta ilmoitusta päiväkodilta."
+                                else -> KaunokkiStrings.getQuantity(R.plurals.notif_bulletins_body, brandNew.size, brandNew.size)
                             }
                             showNotification(
                                 context = applicationContext,
-                                title = "Uusi ilmoitus päiväkodilta",
+                                title = KaunokkiStrings.get(R.string.notif_bulletins_title),
                                 message = body,
                                 notificationId = NOTIF_ID_BULLETINS,
                                 channelId = CHANNEL_UPDATES,
@@ -465,48 +517,64 @@ class ReminderWorker(
         ): String {
             val cleaned = rawMessage.replace(RAW_API_PATH_REGEX, "").trim()
             if (isAuthError) {
+                val wrongCredsStr = KaunokkiStrings.get(R.string.api_err_wrong_credentials)
+                val sessionExpiredStr = KaunokkiStrings.get(R.string.api_err_session_expired_401)
                 return when {
                     cleaned.contains("403") ->
-                        "DaisyFamily esti pääsyn (HTTP 403). Sivuston suojaus tai kirjautumistapa on saattanut muuttua. Tarkista tilanne verkkosivuilta."
-                    cleaned.contains("väärä", ignoreCase = true) || cleaned.contains("salasana", ignoreCase = true) ->
-                        "Kirjautuminen epäonnistui: salasana on saattanut vaihtua tai salasanakirjautuminen on poistettu käytöstä. Tarkista kirjautuminen tai verkkosivut."
-                    cleaned.contains("istunto", ignoreCase = true) ->
-                        "Istunnon uusiminen epäonnistui ($cleaned). Avaa sovellus ja tarkista kirjautuminen."
+                        KaunokkiStrings.get(R.string.conn_err_auth_403)
+                    cleaned.equals(wrongCredsStr, ignoreCase = true) ||
+                        cleaned.contains("väärä", ignoreCase = true) ||
+                        cleaned.contains("salasana", ignoreCase = true) ||
+                        cleaned.contains("password", ignoreCase = true) ||
+                        cleaned.contains("lösenord", ignoreCase = true) ->
+                        KaunokkiStrings.get(R.string.conn_err_auth_password)
+                    cleaned.equals(sessionExpiredStr, ignoreCase = true) ||
+                        cleaned.contains("istunto", ignoreCase = true) ||
+                        cleaned.contains("session", ignoreCase = true) ->
+                        KaunokkiStrings.get(R.string.conn_err_auth_session, cleaned)
                     cleaned.isNotBlank() ->
-                        "Kirjautuminen epäonnistui: $cleaned. Tarkista tilanne verkkosivuilta."
+                        KaunokkiStrings.get(R.string.conn_err_auth_detail, cleaned)
                     else ->
-                        "Kirjautuminen DaisyFamilyyn epäonnistui. Tarkista tunnukset tai verkkosivut."
+                        KaunokkiStrings.get(R.string.conn_err_auth_generic)
                 }
             }
+            val unreachableStr = KaunokkiStrings.get(R.string.api_err_server_unreachable)
+            val notDaisyStr = KaunokkiStrings.get(R.string.api_err_not_daisy)
             return when {
                 httpCode == 403 ->
-                    "Sivusto esti sovelluksen yhteydenoton (HTTP 403). Palvelun suojaus saattaa estää käytön – tarkista verkkosivut selaimessa."
+                    KaunokkiStrings.get(R.string.conn_err_http_403)
                 httpCode == 429 ->
-                    "Palvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritetään myöhemmin uudelleen."
+                    KaunokkiStrings.get(R.string.conn_err_http_429)
                 httpCode == 404 || httpCode == 410 ->
-                    "DaisyFamily-rajapinnan osoite on saattanut muuttua (HTTP $httpCode). Tarkista verkkosivut selaimessa."
+                    KaunokkiStrings.get(R.string.conn_err_http_not_found, httpCode)
                 httpCode != null && httpCode in 500..599 ->
-                    "Kunnan DaisyFamily-palvelimella on häiriö tai huoltokatko (HTTP $httpCode). Tarkista tilanne tarvittaessa verkkosivuilta."
-                cleaned.contains("ei löytynyt", ignoreCase = true) ||
+                    KaunokkiStrings.get(R.string.conn_err_http_5xx, httpCode)
+                cleaned.equals(unreachableStr, ignoreCase = true) ||
+                    cleaned.contains("ei löytynyt", ignoreCase = true) ||
                     cleaned.contains("ei saada yhteyttä", ignoreCase = true) ||
+                    cleaned.contains("not found", ignoreCase = true) ||
+                    cleaned.contains("unreachable", ignoreCase = true) ||
                     cleaned.contains("UnknownHost", ignoreCase = true) ->
-                    "Palvelimeen ei saatu yhteyttä – verkkoyhteys katkesi tai kunnan osoitetta ei löytynyt."
+                    KaunokkiStrings.get(R.string.conn_err_unreachable)
                 cleaned.contains("timed out", ignoreCase = true) ||
                     cleaned.contains("timeout", ignoreCase = true) ->
-                    "DaisyFamily-palvelin ei vastannut ajoissa (yhteys aikakatkaistiin)."
+                    KaunokkiStrings.get(R.string.conn_err_timeout)
                 cleaned.contains("SSL", ignoreCase = true) ||
                     cleaned.contains("Cert", ignoreCase = true) ||
                     cleaned.contains("handshake", ignoreCase = true) ||
                     cleaned.contains("TLS", ignoreCase = true) ->
-                    "Suojatun HTTPS-yhteyden muodostaminen epäonnistui (varmenne- tai salausvirhe)."
-                cleaned.contains("ei vastaa DaisyFamily-rajapinnalta", ignoreCase = true) ||
+                    KaunokkiStrings.get(R.string.conn_err_ssl)
+                cleaned.equals(notDaisyStr, ignoreCase = true) ||
+                    cleaned.contains("ei vastaa DaisyFamily-rajapinnalta", ignoreCase = true) ||
                     cleaned.contains("luku epäonnistui", ignoreCase = true) ||
+                    cleaned.contains("failed to parse", ignoreCase = true) ||
+                    cleaned.contains("failed to read", ignoreCase = true) ||
                     cleaned.contains("JSON", ignoreCase = true) ->
-                    "Palvelimen vastaus oli odottamattomassa muodossa (rajapinta on saattanut muuttua). Tarkista verkkosivut selaimessa."
+                    KaunokkiStrings.get(R.string.conn_err_unexpected_format)
                 cleaned.isNotBlank() ->
-                    "Yhteydenotto epäonnistui: $cleaned. Tarkista tilanne verkkosivuilta selaimessa."
+                    KaunokkiStrings.get(R.string.conn_err_detail, cleaned)
                 else ->
-                    "Yhteydenotto DaisyFamilyyn epäonnistui tuntemattomasta syystä. Tarkista verkkosivut selaimessa."
+                    KaunokkiStrings.get(R.string.conn_err_unknown)
             }
         }
 
@@ -629,19 +697,25 @@ class ReminderWorker(
                 store.isNotifyPermissions() ||
                 store.isNotifyDiscussions()
 
-            if (!store.hasCompleteCredentials() || !store.isNotificationsEnabled() || !anyCategoryEnabled) {
+            if (!store.hasCompleteCredentials() || !store.isNotificationsEnabled() || !anyCategoryEnabled || store.isBgAuthPaused()) {
                 wm.cancelUniqueWork(WORK_NAME)
                 wm.cancelUniqueWork(SUNDAY_WORK_NAME)
                 wm.cancelAllWorkByTag(SUNDAY_WORK_NAME)
                 return
             }
-            val delayMinutes = computeNextRunDelayMinutes(
+            val baseDelay = computeNextRunDelayMinutes(
                 reminderHours = store.getReminderHours(),
                 windowStartHour = store.getNotifWindowStartHour(),
                 windowEndHour = store.getNotifWindowEndHour(),
                 fromDoWork = fromDoWork,
                 isQuickRetry = isQuickRetry
             )
+            val backoffRemainMin = ((store.getBgBackoffUntilMs() - System.currentTimeMillis()) + 59_999L) / 60_000L
+            val delayMinutes = if (backoffRemainMin > 0L) {
+                maxOf(baseDelay, backoffRemainMin.coerceAtMost(24L * 60L))
+            } else {
+                baseDelay
+            }
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -670,7 +744,7 @@ class ReminderWorker(
                 store.isNotifyBulletins() ||
                 store.isNotifyPermissions() ||
                 store.isNotifyDiscussions()
-            if (!store.hasCompleteCredentials() || !store.isNotificationsEnabled() || !anyCategoryEnabled) {
+            if (!store.hasCompleteCredentials() || !store.isNotificationsEnabled() || !anyCategoryEnabled || store.isBgAuthPaused()) {
                 wm.cancelUniqueWork(SUNDAY_WORK_NAME)
                 wm.cancelAllWorkByTag(SUNDAY_WORK_NAME)
                 return
@@ -740,19 +814,19 @@ class ReminderWorker(
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_REMINDERS,
-                        "Hoitovuoromuistutukset",
+                        context.getString(R.string.notif_channel_reminders_name),
                         NotificationManager.IMPORTANCE_DEFAULT
                     ).apply {
-                        description = "Ilmoitukset puuttuvista hoitovarauksista ja vapaista"
+                        description = context.getString(R.string.notif_channel_reminders_desc)
                     }
                 )
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_UPDATES,
-                        "Viestit, ilmoitukset ja luvat",
+                        context.getString(R.string.notif_channel_updates_name),
                         NotificationManager.IMPORTANCE_DEFAULT
                     ).apply {
-                        description = "Ilmoitukset uusista viesteistä, ilmoitustaulusta, luvista, keskusteluajoista ja yhteysvirheistä"
+                        description = context.getString(R.string.notif_channel_updates_desc)
                     }
                 )
             }

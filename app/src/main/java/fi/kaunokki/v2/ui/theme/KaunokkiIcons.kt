@@ -420,11 +420,11 @@ object KaunokkiIcons {
         }
     }
 
-    val MoreHoriz: ImageVector by lazy {
-        icon("MoreHoriz", strokeWidth = 2.4f) {
-            line(6f, 12f, 6.1f, 12f)
+    val MoreVert: ImageVector by lazy {
+        icon("MoreVert", strokeWidth = 2.4f) {
+            line(12f, 6f, 12.1f, 6f)
             line(12f, 12f, 12.1f, 12f)
-            line(18f, 12f, 18.1f, 12f)
+            line(12f, 18f, 12.1f, 18f)
         }
     }
 
@@ -514,16 +514,33 @@ object KaunokkiIcons {
     }
 
     val Settings: ImageVector by lazy {
-        icon("Settings") {
-            circle(12f, 12f, 3.2f)
-            line(12f, 3.5f, 12f, 5.8f)
-            line(12f, 18.2f, 12f, 20.5f)
-            line(3.5f, 12f, 5.8f, 12f)
-            line(18.2f, 12f, 20.5f, 12f)
-            line(6f, 6f, 7.6f, 7.6f)
-            line(16.4f, 16.4f, 18f, 18f)
-            line(18f, 6f, 16.4f, 7.6f)
-            line(7.6f, 16.4f, 6f, 18f)
+        icon("Settings", strokeWidth = 1.8f) {
+            moveTo(10.4f, 5.5f)
+            lineTo(10.4f, 3.0f)
+            lineTo(13.6f, 3.0f)
+            lineTo(13.6f, 5.5f)
+            lineTo(16.8f, 7.3f)
+            lineTo(19.0f, 6.2f)
+            lineTo(20.6f, 8.9f)
+            lineTo(18.4f, 10.2f)
+            lineTo(18.4f, 13.8f)
+            lineTo(20.6f, 15.1f)
+            lineTo(19.0f, 17.8f)
+            lineTo(16.8f, 16.7f)
+            lineTo(13.6f, 18.5f)
+            lineTo(13.6f, 21.0f)
+            lineTo(10.4f, 21.0f)
+            lineTo(10.4f, 18.5f)
+            lineTo(7.2f, 16.7f)
+            lineTo(5.0f, 17.8f)
+            lineTo(3.4f, 15.1f)
+            lineTo(5.6f, 13.8f)
+            lineTo(5.6f, 10.2f)
+            lineTo(3.4f, 8.9f)
+            lineTo(5.0f, 6.2f)
+            lineTo(7.2f, 7.3f)
+            close()
+            circle(12f, 12f, 2.9f)
         }
     }
 

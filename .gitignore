@@ -12,3 +12,7 @@ local.properties
 *inspect*.json
 *.log
 debug_keystore_base64.txt
+google_search_queries.html
+menu-scan*
+*.py
+menu_scan_*

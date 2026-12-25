@@ -1,13 +1,14 @@
 package fi.kaunokki.v2.data
 
 import org.json.JSONObject
+import fi.kaunokki.v2.R
 
 object MealMenuPresets {
 
     const val DEFAULT_REMOTE_PRESETS_URL = "https://raw.githubusercontent.com/okejjjjjj/Kaunokki/refs/heads/main/meal-menu-presets.json"
 
-    /** Automaattinen päivitysväli ensimmäisen haun jälkeen: kerran kuukaudessa (30 pv). */
-    const val REMOTE_REFRESH_INTERVAL_MS = 30L * 24L * 60L * 60L * 1000L
+    /** Vähimmäisväli (24 h) taustalla tapahtuville uudelleentarkistuksille, jos kuntaa ei löydy tai haku epäonnistuu. */
+    const val REMOTE_REFRESH_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
     /** Sovelluksen sisäinen varalista (käytössä aina offline-tilassa tai ennen ensimmäistä hakua). */
     val presets: List<MealMenuPreset> = listOf(
@@ -18,6 +19,13 @@ object MealMenuPresets {
             url = "https://aromimenu.cgisaas.fi/AromieMenus/FI/Outokumpu/Outokumpu/Paivakoti/Restaurant.aspx",
             defaultOptionId = "2df5372c-5171-43ee-9541-e379dc129559",
             roundTheClockOptionId = "a918b55e-8dbd-43e6-b483-e93a727fe257"
+        ),
+        MealMenuPreset(
+            subdomain = "karkkila",
+            municipalityName = "Karkkila",
+            provider = MealMenuProvider.AROMI,
+            url = "https://aromimenu.cgisaas.fi/KarkkilaAromieMenus/FI/Default/Karkkila/_/Page/home",
+            defaultOptionId = "45ceec08-11a3-42a0-ade1-0334e6969bb9"
         )
     )
 
@@ -45,7 +53,7 @@ object MealMenuPresets {
         val clean = rawJson.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         val root = JSONObject(clean)
         val updated = root.optString("updated", "").trim()
-        val arr = root.optJSONArray("presets") ?: error("JSON-tiedostosta puuttuu presets-lista.")
+        val arr = root.optJSONArray("presets") ?: error(KaunokkiStrings.get(R.string.presets_err_missing_list))
         val out = mutableListOf<MealMenuPreset>()
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue

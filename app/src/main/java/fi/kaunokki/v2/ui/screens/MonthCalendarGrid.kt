@@ -63,8 +63,18 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
-private val WEEKDAY_HEADERS = listOf("ma", "ti", "ke", "to", "pe", "la", "su")
+private val WEEKDAY_HEADER_RES = listOf(
+    R.string.weekday_mon,
+    R.string.weekday_tue,
+    R.string.weekday_wed,
+    R.string.weekday_thu,
+    R.string.weekday_fri,
+    R.string.weekday_sat,
+    R.string.weekday_sun
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,6 +90,9 @@ internal fun MonthCalendarGridSection(
     onDayLongPress: (CalendarDay) -> Unit,
     onOpenMarkFree: () -> Unit,
     onOpenMealMenu: (CalendarDay, DayMealMenu) -> Unit = { _, _ -> },
+    onRefreshMealMenu: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    isLandscape: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val kk = LocalKaunokkiColors.current
@@ -110,31 +123,13 @@ internal fun MonthCalendarGridSection(
 
     val selectedDay = daysByIso[selectedDateIso]
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = KaunokkiDimens.ScreenHorizontalPadding,
-                end = KaunokkiDimens.ScreenHorizontalPadding,
-                top = 4.dp,
-                bottom = KaunokkiDimens.ListBottomPadding
-            ),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (state.missingCount > 0) {
-            CalendarHeroCard(
-                state = state,
-                onMarkFreeClick = onOpenMarkFree
-            )
-        }
-
+    val monthGridCard: @Composable () -> Unit = {
         KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadiusCompact) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 8.dp, vertical = if (isLandscape) 6.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 3.dp else 6.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -146,11 +141,11 @@ internal fun MonthCalendarGridSection(
                     IconButton(
                         onClick = { if (canPrev) onChangeMonth(availableMonths[currentIdx - 1]) },
                         enabled = canPrev,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(if (isLandscape) 34.dp else 40.dp)
                     ) {
                         Icon(
                             imageVector = KaunokkiIcons.ChevronLeft,
-                            contentDescription = "Edellinen kuukausi"
+                            contentDescription = stringResource(R.string.month_prev_cd)
                         )
                     }
                     Text(
@@ -163,11 +158,11 @@ internal fun MonthCalendarGridSection(
                     IconButton(
                         onClick = { if (canNext) onChangeMonth(availableMonths[currentIdx + 1]) },
                         enabled = canNext,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(if (isLandscape) 34.dp else 40.dp)
                     ) {
                         Icon(
                             imageVector = KaunokkiIcons.ChevronRight,
-                            contentDescription = "Seuraava kuukausi"
+                            contentDescription = stringResource(R.string.month_next_cd)
                         )
                     }
                 }
@@ -179,17 +174,17 @@ internal fun MonthCalendarGridSection(
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = "Vk",
+                        text = stringResource(R.string.grid_week_col),
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.width(20.dp)
                     )
-                    WEEKDAY_HEADERS.forEachIndexed { idx, label ->
+                    WEEKDAY_HEADER_RES.forEachIndexed { idx, labelRes ->
                         val isWknd = idx >= 5
                         Text(
-                            text = label,
+                            text = stringResource(labelRes),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (isWknd) kk.weekendAccentText else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -263,6 +258,7 @@ internal fun MonthCalendarGridSection(
                                     onSelectDate(dateIso)
                                     onDayLongPress(day)
                                 },
+                                compact = isLandscape,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -279,7 +275,7 @@ internal fun MonthCalendarGridSection(
                 ) {
                     GridLegendItem(
                         swatchColor = MaterialTheme.colorScheme.primary,
-                        label = "Tänään",
+                        label = stringResource(R.string.calendar_pill_today),
                         isCircle = true
                     )
                     GridLegendItem(
@@ -289,49 +285,49 @@ internal fun MonthCalendarGridSection(
                             MaterialTheme.colorScheme.surfaceContainerHighest
                         },
                         borderColor = kk.subtleBorder,
-                        label = "Mennyt",
+                        label = stringResource(R.string.grid_legend_past),
                         hatched = true
                     )
                     GridLegendItem(
                         swatchColor = kk.lockedDayTint,
                         borderColor = kk.subtleBorder,
-                        label = "Lukittu",
+                        label = stringResource(R.string.status_locked),
                         showLock = true
                     )
                     GridLegendItem(
                         swatchColor = MaterialTheme.colorScheme.surface,
                         borderColor = kk.warnBorder,
-                        label = "Lukittuva"
+                        label = stringResource(R.string.calendar_pill_lock_short)
                     )
                     if (hasAnyMissingInMonth) {
                         GridLegendItem(
                             swatchColor = kk.warnOnContainer,
-                            label = "Puuttuu",
+                            label = stringResource(R.string.grid_legend_missing),
                             isCircle = true
                         )
                     }
                     GridLegendItem(
                         swatchColor = MaterialTheme.colorScheme.errorContainer,
-                        label = "Sairas",
-                        letter = "S",
+                        label = stringResource(R.string.day_status_sick),
+                        letter = stringResource(R.string.grid_status_sick_letter),
                         letterColor = MaterialTheme.colorScheme.onErrorContainer
                     )
                     GridLegendItem(
                         swatchColor = kk.warnContainer,
-                        label = "Vapaa",
-                        letter = "V",
+                        label = stringResource(R.string.grid_legend_free),
+                        letter = stringResource(R.string.grid_status_free_letter),
                         letterColor = kk.warnOnContainer
                     )
                     GridLegendItem(
                         swatchColor = kk.compDayContainer,
-                        label = "Hyvitys",
-                        letter = "H",
+                        label = stringResource(R.string.grid_legend_comp),
+                        letter = stringResource(R.string.grid_status_comp_letter),
                         letterColor = kk.compDayOnContainer
                     )
                     if (hasAnyHolidayInMonth) {
                         GridLegendItem(
                             swatchColor = kk.holidayOnContainer,
-                            label = "Pyhäpäivä",
+                            label = stringResource(R.string.grid_legend_holiday),
                             isCircle = true
                         )
                     }
@@ -339,7 +335,7 @@ internal fun MonthCalendarGridSection(
                         GridLegendItem(
                             swatchColor = kk.vacationCardBg,
                             borderColor = kk.vacationBorder,
-                            label = "Loma"
+                            label = stringResource(R.string.day_vacation_short)
                         )
                     }
                     if (showAllChildren) {
@@ -355,7 +351,9 @@ internal fun MonthCalendarGridSection(
                 }
             }
         }
+    }
 
+    val selectedDayCard: @Composable () -> Unit = {
         // Selected day full detail card (reuses existing CalendarDayCard directly)
         if (selectedDay != null) {
             val dayChildName = if (showAllChildren) {
@@ -365,6 +363,19 @@ internal fun MonthCalendarGridSection(
             val showMealForDay = state.mealMenuEnabled &&
                 (state.mealMenuShowOnFreeDays || (selectedDay.hasAnyCareTime && !selectedDay.isSick && !selectedDay.isAbsent))
             val selectedDayMeal = if (showMealForDay) state.mealMenuDays[selectedDay.dateIso] else null
+            val currentWeekKey = remember(todayIso) { TimeFormatHelper.isoWeekKey(todayIso, 0) }
+            val weeksWithMealMenu = remember(state.mealMenuDays) {
+                state.mealMenuDays.keys.map { TimeFormatHelper.isoWeekKey(it, 0) }.toSet()
+            }
+            val selectedMissingMealNotice = resolveMissingMealNotice(
+                state = state,
+                day = selectedDay,
+                todayIso = todayIso,
+                currentWeekKey = currentWeekKey,
+                weeksWithMealMenu = weeksWithMealMenu,
+                onRetryMealMenu = onRefreshMealMenu,
+                onOpenSettings = onOpenSettings
+            )
             CalendarDayCard(
                 day = selectedDay,
                 todayIso = todayIso,
@@ -377,17 +388,79 @@ internal fun MonthCalendarGridSection(
                 onTap = { onDayTap(selectedDay) },
                 onLongPress = { onDayLongPress(selectedDay) },
                 dayMealMenu = selectedDayMeal,
-                onMealMenuClick = { menu -> onOpenMealMenu(selectedDay, menu) }
+                onMealMenuClick = { menu -> onOpenMealMenu(selectedDay, menu) },
+                missingMealNotice = selectedMissingMealNotice
             )
         } else {
             KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadiusCompact) {
                 Text(
-                    text = "Valitun päivän (${TimeFormatHelper.formatIsoToFiDate(selectedDateIso)}) tietoja ei ole ladattu.",
+                    text = stringResource(R.string.grid_day_not_loaded, TimeFormatHelper.formatIsoToFiDate(selectedDateIso)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp)
                 )
             }
+        }
+    }
+
+    if (isLandscape) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(
+                    start = KaunokkiDimens.ScreenHorizontalPadding,
+                    end = KaunokkiDimens.ScreenHorizontalPadding,
+                    top = 2.dp
+                ),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1.15f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = KaunokkiDimens.ListBottomPadding)
+            ) {
+                monthGridCard()
+            }
+            Column(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = KaunokkiDimens.ListBottomPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (state.missingCount > 0) {
+                    CalendarHeroCard(
+                        state = state,
+                        onMarkFreeClick = onOpenMarkFree
+                    )
+                }
+                selectedDayCard()
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = KaunokkiDimens.ScreenHorizontalPadding,
+                    end = KaunokkiDimens.ScreenHorizontalPadding,
+                    top = 4.dp,
+                    bottom = KaunokkiDimens.ListBottomPadding
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (state.missingCount > 0) {
+                CalendarHeroCard(
+                    state = state,
+                    onMarkFreeClick = onOpenMarkFree
+                )
+            }
+            monthGridCard()
+            selectedDayCard()
         }
     }
 }
@@ -422,6 +495,7 @@ private fun MonthGridDayCell(
     canNavigateOutOfMonth: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val kk = LocalKaunokkiColors.current
@@ -431,14 +505,14 @@ private fun MonthGridDayCell(
         val outAlpha = if (kk.isDark) 0.80f else 0.90f
         Box(
             modifier = modifier
-                .heightIn(min = 52.dp)
+                .heightIn(min = if (compact) 36.dp else 52.dp)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (kk.isDark) 0.14f else 0.28f))
                 .then(
                     if (canNavigateOutOfMonth) Modifier.combinedClickable(onClick = onClick, onLongClick = {})
                     else Modifier
                 )
-                .padding(top = 5.dp),
+                .padding(top = if (compact) 3.dp else 5.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             Text(
@@ -493,7 +567,7 @@ private fun MonthGridDayCell(
 
     Box(
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (compact) 36.dp else 52.dp)
             .clip(shape)
             .then(
                 if (isToday) {
@@ -514,7 +588,7 @@ private fun MonthGridDayCell(
             }
             .border(BorderStroke(borderWidth, borderColor), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 2.dp, vertical = 4.dp)
+            .padding(horizontal = 2.dp, vertical = if (compact) 2.dp else 4.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -562,7 +636,7 @@ private fun MonthGridDayCell(
                 if (isLocked && !isPast) {
                     Icon(
                         imageVector = KaunokkiIcons.Lock,
-                        contentDescription = "Lukittu",
+                        contentDescription = stringResource(R.string.status_locked),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -609,14 +683,14 @@ private fun SingleChildGridContent(
     when {
         day.isSick -> {
             GridStatusPill(
-                label = "S",
+                label = stringResource(R.string.grid_status_sick_letter),
                 bg = MaterialTheme.colorScheme.errorContainer,
                 fg = MaterialTheme.colorScheme.onErrorContainer
             )
         }
         day.isAbsent -> {
             GridStatusPill(
-                label = "V",
+                label = stringResource(R.string.grid_status_free_letter),
                 bg = kk.warnContainer,
                 fg = kk.warnOnContainer
             )
@@ -670,7 +744,7 @@ private fun SingleChildGridContent(
         }
         day.isCompDay -> {
             GridStatusPill(
-                label = "H",
+                label = stringResource(R.string.grid_status_comp_letter),
                 bg = kk.compDayContainer,
                 fg = kk.compDayOnContainer
             )
@@ -730,9 +804,9 @@ private fun MultiChildGridIndicators(
             val pal = resolveChildPalette(entry.childId, idx, children, childPalettes)
             val barColor = pal.content.copy(alpha = barAlpha)
             when {
-                entry.isSick -> MultiChildStatusRow(pal.content, "S", sickTextColor)
-                entry.isAbsent -> MultiChildStatusRow(pal.content, "V", kk.warnOnContainer)
-                entry.isCompDay -> MultiChildStatusRow(pal.content, "H", kk.compDayOnContainer)
+                entry.isSick -> MultiChildStatusRow(pal.content, stringResource(R.string.grid_status_sick_letter), sickTextColor)
+                entry.isAbsent -> MultiChildStatusRow(pal.content, stringResource(R.string.grid_status_free_letter), kk.warnOnContainer)
+                entry.isCompDay -> MultiChildStatusRow(pal.content, stringResource(R.string.grid_status_comp_letter), kk.compDayOnContainer)
                 entry.hasCareTime -> {
                     val segments = TimeFormatHelper.computeBarSegmentsForIntervals(
                         intervals = entry.effectiveCareIntervals,

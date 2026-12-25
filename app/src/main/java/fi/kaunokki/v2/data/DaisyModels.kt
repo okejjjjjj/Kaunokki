@@ -13,6 +13,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
+import fi.kaunokki.v2.R
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
 
@@ -79,7 +80,7 @@ data class ChildInfo(
             .substringBefore(" ")
             .ifBlank { name.substringAfter(",", "").trim().substringBefore(" ") }
             .ifBlank { name.substringBefore(",").trim().substringBefore(" ") }
-            .ifBlank { "Lapsi" }
+            .ifBlank { KaunokkiStrings.get(R.string.label_child_fallback) }
 
     val initials: String
         get() {
@@ -143,11 +144,11 @@ interface DayEntryFields {
             )
     val summaryLabel: String
         get() = when {
-            isSick -> "Sairas"
-            isAbsent -> "Poissa"
+            isSick -> KaunokkiStrings.get(R.string.day_status_sick)
+            isAbsent -> KaunokkiStrings.get(R.string.booking_absent_badge)
             hasCareTime -> effectiveCareIntervals.joinToString(" · ") { "${it.start}–${it.end}" }
             infoText.isNotBlank() && !TimeFormatHelper.isDefaultInfoLabel(infoText) -> infoText
-            else -> "Tyhjä"
+            else -> KaunokkiStrings.get(R.string.day_status_empty)
         }
 }
 
@@ -200,6 +201,19 @@ data class CalendarDay(
 @Immutable
 data class BarSegment(
     val fill: Boolean,
+    val weight: Float
+)
+
+enum class DiffSegmentKind {
+    EMPTY,
+    OVERLAP,
+    UNUSED,
+    EXTRA
+}
+
+@Immutable
+data class DiffBarSegment(
+    val kind: DiffSegmentKind,
     val weight: Float
 )
 
@@ -502,7 +516,7 @@ data class BackupPersonInfo(
     val priority: Int = 10
 ) {
     val displayName: String
-        get() = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Varahakija" }
+        get() = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { KaunokkiStrings.get(R.string.label_backup_person_fallback) }
 }
 
 @Immutable
@@ -535,6 +549,7 @@ object TimeFormatHelper {
     private val REGEX_H_ONLY = Regex("""(\d+)\s*(?:timmar|tim|t|h)\b""")
     private val REGEX_M_ONLY = Regex("""(\d+)\s*(?:min|m)\b""")
     private val REGEX_DECIMAL = Regex("""\d+(?:[.,]\d+)?""")
+    private val REGEX_HOUR_T_UNIT = Regex("""(\d)\s*t\b""", RegexOption.IGNORE_CASE)
 
     fun isDefaultInfoLabel(raw: String): Boolean {
         val s = raw.trim()
@@ -576,9 +591,14 @@ object TimeFormatHelper {
         return if (wkYear != null) "$wkYear-W$fallbackWeekNumber" else "W$fallbackWeekNumber"
     }
 
-    fun formatGuidedErrorMessage(raw: String): String =
-        if (raw.contains("verkkosivu", ignoreCase = true)) raw
-        else "$raw Tarkista tilanne verkkosivuilta selaimessa."
+    fun formatGuidedErrorMessage(raw: String): String {
+        val alreadyGuided = raw.contains("verkkosivu", ignoreCase = true) ||
+            raw.contains("website", ignoreCase = true) ||
+            raw.contains("browser", ignoreCase = true) ||
+            raw.contains("webbsid", ignoreCase = true) ||
+            raw.contains("webbläs", ignoreCase = true)
+        return if (alreadyGuided) raw else KaunokkiStrings.get(R.string.error_with_website_hint, raw)
+    }
 
     fun isDaytimeRange(start: String?, end: String?): Boolean {
         val rawStart = (timeToMinutes(start, allow2400 = false) ?: 420).coerceIn(0, 1440)
@@ -661,29 +681,126 @@ object TimeFormatHelper {
         return out
     }
 
-    fun computeBarSegments(
-        start: String?,
-        end: String?,
+    private fun splitToDaySpans(start: String, end: String): List<Pair<Int, Int>> {
+        val s = (timeToMinutes(start, allow2400 = false) ?: return emptyList()).coerceIn(0, 1440)
+        val e = (endTimeToMinutes(start, end, allowMidnightEnd = true) ?: return emptyList()).coerceIn(0, 1440)
+        return when {
+            e > s -> listOf(s to e)
+            e < s && e > 0 -> listOf(0 to e, s to 1440)
+            else -> emptyList()
+        }
+    }
+
+    private fun mergeSpans(spans: List<Pair<Int, Int>>): List<Pair<Int, Int>> {
+        if (spans.isEmpty()) return emptyList()
+        val sorted = spans.sortedWith(compareBy<Pair<Int, Int>> { it.first }.thenBy { it.second })
+        val merged = mutableListOf<Pair<Int, Int>>()
+        sorted.forEach { span ->
+            val last = merged.lastOrNull()
+            if (last == null || span.first > last.second) {
+                merged.add(span)
+            } else {
+                merged[merged.lastIndex] = last.first to maxOf(last.second, span.second)
+            }
+        }
+        return merged
+    }
+
+    fun computeDiffBarSegments(
+        reservedIntervals: List<CareTimeInterval>,
+        actualIn: String?,
+        actualOut: String?,
         forceFullDayWindow: Boolean = false,
-        minFillFrac: Float = 0.06f
-    ): List<BarSegment> {
-        val s = start?.takeIf { it.isNotBlank() } ?: "07:00"
-        val e = end?.takeIf { it.isNotBlank() } ?: "16:00"
-        return computeBarSegmentsForIntervals(
-            intervals = listOf(CareTimeInterval(s, e)),
-            forceFullDayWindow = forceFullDayWindow,
-            minFillFrac = minFillFrac
-        )
+        minDiffFrac: Float = 0.028f,
+        minOverlapFrac: Float = 0.045f
+    ): List<DiffBarSegment> {
+        if (reservedIntervals.isEmpty() || actualIn.isNullOrBlank() || actualOut.isNullOrBlank()) {
+            return emptyList()
+        }
+        val resSpans = mergeSpans(reservedIntervals.flatMap { splitToDaySpans(it.start, it.end) })
+        val actSpans = mergeSpans(splitToDaySpans(actualIn, actualOut))
+        if (resSpans.isEmpty() || actSpans.isEmpty()) return emptyList()
+
+        val allMerged = mergeSpans(resSpans + actSpans)
+        val isDaytime = !forceFullDayWindow &&
+            allMerged.size == 1 &&
+            allMerged.first().first >= 4 * 60 &&
+            allMerged.first().second <= 22 * 60
+        val windowStart = if (isDaytime) 4 * 60 else 0
+        val windowEnd = if (isDaytime) 22 * 60 else 24 * 60
+        val windowSpan = (windowEnd - windowStart).toFloat()
+
+        val points = buildSet {
+            add(windowStart)
+            add(windowEnd)
+            (resSpans + actSpans).forEach { (a, b) ->
+                add(a.coerceIn(windowStart, windowEnd))
+                add(b.coerceIn(windowStart, windowEnd))
+            }
+        }.sorted()
+
+        val raw = mutableListOf<Pair<DiffSegmentKind, Float>>()
+        for (i in 0 until points.lastIndex) {
+            val a = points[i]
+            val b = points[i + 1]
+            if (b <= a) continue
+            val inRes = resSpans.any { it.first <= a && it.second >= b }
+            val inAct = actSpans.any { it.first <= a && it.second >= b }
+            val kind = when {
+                inRes && inAct -> DiffSegmentKind.OVERLAP
+                inRes -> DiffSegmentKind.UNUSED
+                inAct -> DiffSegmentKind.EXTRA
+                else -> DiffSegmentKind.EMPTY
+            }
+            val w = (b - a) / windowSpan
+            val prev = raw.lastOrNull()
+            if (prev != null && prev.first == kind) {
+                raw[raw.lastIndex] = kind to (prev.second + w)
+            } else {
+                raw.add(kind to w)
+            }
+        }
+
+        val adjusted = raw.map { (kind, w) ->
+            val target = when (kind) {
+                DiffSegmentKind.EXTRA, DiffSegmentKind.UNUSED -> maxOf(w, minDiffFrac)
+                DiffSegmentKind.OVERLAP -> maxOf(w, minOverlapFrac)
+                DiffSegmentKind.EMPTY -> w
+            }
+            kind to target
+        }.toMutableList()
+
+        val excess = adjusted.sumOf { it.second.toDouble() }.toFloat() - 1f
+        if (excess > 0.0001f) {
+            val emptySum = adjusted.filter { it.first == DiffSegmentKind.EMPTY }.sumOf { it.second.toDouble() }.toFloat()
+            if (emptySum > excess + 0.01f) {
+                val scale = (emptySum - excess) / emptySum
+                for (i in adjusted.indices) {
+                    if (adjusted[i].first == DiffSegmentKind.EMPTY) {
+                        adjusted[i] = DiffSegmentKind.EMPTY to (adjusted[i].second * scale)
+                    }
+                }
+            } else {
+                val tot = adjusted.sumOf { it.second.toDouble() }.toFloat().coerceAtLeast(0.001f)
+                for (i in adjusted.indices) {
+                    adjusted[i] = adjusted[i].first to (adjusted[i].second / tot)
+                }
+            }
+        }
+
+        return adjusted
+            .filter { it.second > 0.002f }
+            .map { DiffBarSegment(it.first, it.second) }
     }
 
     fun weekdayShort(date: LocalDate): String = when (date.dayOfWeek) {
-        DayOfWeek.MONDAY -> "ma"
-        DayOfWeek.TUESDAY -> "ti"
-        DayOfWeek.WEDNESDAY -> "ke"
-        DayOfWeek.THURSDAY -> "to"
-        DayOfWeek.FRIDAY -> "pe"
-        DayOfWeek.SATURDAY -> "la"
-        DayOfWeek.SUNDAY -> "su"
+        DayOfWeek.MONDAY -> KaunokkiStrings.get(R.string.weekday_mon)
+        DayOfWeek.TUESDAY -> KaunokkiStrings.get(R.string.weekday_tue)
+        DayOfWeek.WEDNESDAY -> KaunokkiStrings.get(R.string.weekday_wed)
+        DayOfWeek.THURSDAY -> KaunokkiStrings.get(R.string.weekday_thu)
+        DayOfWeek.FRIDAY -> KaunokkiStrings.get(R.string.weekday_fri)
+        DayOfWeek.SATURDAY -> KaunokkiStrings.get(R.string.weekday_sat)
+        DayOfWeek.SUNDAY -> KaunokkiStrings.get(R.string.weekday_sun)
     }
 
     fun formatShortWeekdayDate(date: LocalDate): String =
@@ -719,18 +836,18 @@ object TimeFormatHelper {
         if (parts.size != 2) return ymKey
         val year = parts[0]
         val monthName = when (parts[1].toIntOrNull()) {
-            1 -> "Tammikuu"
-            2 -> "Helmikuu"
-            3 -> "Maaliskuu"
-            4 -> "Huhtikuu"
-            5 -> "Toukokuu"
-            6 -> "Kesäkuu"
-            7 -> "Heinäkuu"
-            8 -> "Elokuu"
-            9 -> "Syyskuu"
-            10 -> "Lokakuu"
-            11 -> "Marraskuu"
-            12 -> "Joulukuu"
+            1 -> KaunokkiStrings.get(R.string.month_jan)
+            2 -> KaunokkiStrings.get(R.string.month_feb)
+            3 -> KaunokkiStrings.get(R.string.month_mar)
+            4 -> KaunokkiStrings.get(R.string.month_apr)
+            5 -> KaunokkiStrings.get(R.string.month_may)
+            6 -> KaunokkiStrings.get(R.string.month_jun)
+            7 -> KaunokkiStrings.get(R.string.month_jul)
+            8 -> KaunokkiStrings.get(R.string.month_aug)
+            9 -> KaunokkiStrings.get(R.string.month_sep)
+            10 -> KaunokkiStrings.get(R.string.month_oct)
+            11 -> KaunokkiStrings.get(R.string.month_nov)
+            12 -> KaunokkiStrings.get(R.string.month_dec)
             else -> parts[1]
         }
         return "$monthName $year"
@@ -742,6 +859,9 @@ object TimeFormatHelper {
         val m = safe % 60
         return if (m == 0) "$h h" else "$h h ${m} min"
     }
+
+    fun normalizeDurationUnits(raw: String): String =
+        REGEX_HOUR_T_UNIT.replace(raw.trim()) { "${it.groupValues[1]} h" }
 
     fun formatHoursDecimal(totalMinutes: Int): String {
         val safe = totalMinutes.coerceAtLeast(0)
@@ -833,13 +953,36 @@ object TimeFormatHelper {
         val days = secs / 86_400
         val hours = (secs % 86_400) / 3_600
         val mins = (secs % 3_600) / 60
+        val durationText = when {
+            days > 0L && hours > 0L -> KaunokkiStrings.get(R.string.lock_duration_days_hours, days, hours)
+            days > 0L -> KaunokkiStrings.get(R.string.lock_duration_days, days)
+            hours > 0L && mins > 0L -> KaunokkiStrings.get(R.string.lock_duration_hours_mins, hours, mins)
+            hours > 0L -> KaunokkiStrings.get(R.string.lock_duration_hours, hours)
+            mins > 0L -> KaunokkiStrings.get(R.string.lock_duration_mins, mins)
+            else -> KaunokkiStrings.get(R.string.lock_duration_under_minute)
+        }
+        return KaunokkiStrings.get(R.string.lock_countdown_in, durationText)
+    }
+
+    fun formatLockCountdownDuration(
+        shortestLock: String?,
+        cutoffHour: Int,
+        nowInstant: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault()
+    ): String? {
+        val target = computeNextLockInstant(shortestLock, cutoffHour, nowInstant, zone) ?: return null
+        val secs = Duration.between(nowInstant, target).seconds
+        if (secs <= 0L) return null
+        val days = secs / 86_400
+        val hours = (secs % 86_400) / 3_600
+        val mins = (secs % 3_600) / 60
         return when {
-            days > 0L && hours > 0L -> "Lukittuu $days pv $hours h päästä"
-            days > 0L -> "Lukittuu $days pv päästä"
-            hours > 0L && mins > 0L -> "Lukittuu $hours h $mins min päästä"
-            hours > 0L -> "Lukittuu $hours h päästä"
-            mins > 0L -> "Lukittuu $mins min päästä"
-            else -> "Lukittuu alle minuutissa"
+            days > 0L && hours > 0L -> KaunokkiStrings.get(R.string.lock_duration_days_hours, days, hours)
+            days > 0L -> KaunokkiStrings.get(R.string.lock_duration_days, days)
+            hours > 0L && mins > 0L -> KaunokkiStrings.get(R.string.lock_duration_hours_mins, hours, mins)
+            hours > 0L -> KaunokkiStrings.get(R.string.lock_duration_hours, hours)
+            mins > 0L -> KaunokkiStrings.get(R.string.lock_duration_mins, mins)
+            else -> KaunokkiStrings.get(R.string.lock_duration_under_minute)
         }
     }
 
@@ -941,18 +1084,18 @@ object TimeFormatHelper {
         allowOvernight: Boolean = false,
         extraEndDays: Int = 0
     ): String? {
-        val s = timeToMinutes(start, allow2400 = false) ?: return "Tarkista kellonajat"
-        val rawE = timeToMinutes(end, allow2400 = true) ?: return "Tarkista kellonajat"
+        val s = timeToMinutes(start, allow2400 = false) ?: return KaunokkiStrings.get(R.string.validation_check_times)
+        val rawE = timeToMinutes(end, allow2400 = true) ?: return KaunokkiStrings.get(R.string.validation_check_times)
         if (extraEndDays > 0 && !allowOvernight) {
-            return "Usean yön hoito on käytettävissä vain vuorohoidossa"
+            return KaunokkiStrings.get(R.string.validation_multi_night_rtc_only)
         }
         val effExtra = effectiveExtraDays(start, end, extraEndDays)
         val e = if (effExtra == 0 && rawE == 0 && s > 0 && allowOvernight) 1440 else rawE
-        if (effExtra == 0 && s == e) return "Alku- ja loppuaika eivät voi olla samat"
-        if (effExtra == 0 && e < s && !allowOvernight) return "Hoitoaika ei voi päättyä ennen alkamisaikaa"
-        if (effExtra > 0 && !allowOvernight) return "Hoitoaika ei voi päättyä ennen alkamisaikaa"
+        if (effExtra == 0 && s == e) return KaunokkiStrings.get(R.string.validation_same_start_end)
+        if (effExtra == 0 && e < s && !allowOvernight) return KaunokkiStrings.get(R.string.validation_end_before_start)
+        if (effExtra > 0 && !allowOvernight) return KaunokkiStrings.get(R.string.validation_end_before_start)
         val duration = effExtra * 1440 + e - s
-        if (duration < 15) return "Hoitoajan keston on oltava vähintään 15 min"
+        if (duration < 15) return KaunokkiStrings.get(R.string.validation_min_duration)
         return null
     }
 
@@ -961,15 +1104,6 @@ object TimeFormatHelper {
         val e = endTimeToMinutes(start, end, allowMidnightEnd = true) ?: return 0
         if (s == e) return 0
         return if (e > s) (e - s) else (1440 - s + e)
-    }
-
-    fun computeSpanDurationMinutes(start: String?, end: String?, extraEndDays: Int = 0): Int {
-        val s = timeToMinutes(start, allow2400 = false) ?: return 0
-        val rawE = timeToMinutes(end, allow2400 = true) ?: return 0
-        val effExtra = effectiveExtraDays(start, end, extraEndDays)
-        val e = if (effExtra == 0 && rawE == 0 && s > 0) 1440 else rawE
-        val duration = effExtra * 1440 + e - s
-        return duration.coerceAtLeast(0)
     }
 
     fun parseFinnishDurationMinutes(raw: String?): Int? {

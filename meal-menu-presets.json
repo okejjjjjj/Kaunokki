@@ -1,7 +1,92 @@
 {
   "schemaVersion": 1,
-  "updated": "2026-12-22",
+  "updated": "2026-12-25",
   "presets": [
+    {
+      "subdomain": "akaa",
+      "municipalityName": "Akaa",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/ValkeakoskiAkaaAromieMenus/FI/Default/Akaa/_/Page/home",
+      "defaultOptionId": "9213ec8f-07e4-4609-b629-51a413ef763a"
+    },
+    {
+      "subdomain": "hattula",
+      "municipalityName": "Hattula",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/AromieMenus/FI/Hattula/Hattula/_/Page/home",
+      "defaultOptionId": "c2613650-7c00-4d84-9d14-7400616ae3f4"
+    },
+    {
+      "subdomain": "hyvinkaa",
+      "municipalityName": "Hyvinkää",
+      "provider": "AROMI",
+      "url": "https://menu.hus.fi/HUSAromieMenus/FI/Default/HYVINKAA/_/Page/home",
+      "defaultOptionId": "d320940e-e93b-47cd-be21-a52834c5e9fe"
+    },
+    {
+      "subdomain": "joensuu",
+      "municipalityName": "Joensuu",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/PolkkaAromieMenus/FI/Default/Joensuu/_/Page/home",
+      "defaultOptionId": "54bc7998-a0dd-4153-9978-83bdae6fc2f8",
+      "roundTheClockOptionId": "5e65f2cd-eab0-4877-9952-32da8ce8b21d"
+    },
+    {
+      "subdomain": "karkkila",
+      "municipalityName": "Karkkila",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/KarkkilaAromieMenus/FI/Default/Karkkila/_/Page/home",
+      "defaultOptionId": "45ceec08-11a3-42a0-ade1-0334e6969bb9"
+    },
+    {
+      "subdomain": "keuruu",
+      "municipalityName": "Keuruu",
+      "provider": "JAMIX",
+      "url": "https://fi.jamix.cloud/apps/menu/?anro=96957&k=1&mt=4",
+      "defaultOptionId": "4"
+    },
+    {
+      "subdomain": "kitee",
+      "municipalityName": "Kitee",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/PolkkaAromieMenus/FI/Default/Joensuu/_/Page/home",
+      "defaultOptionId": "c281c27f-b8f1-4d13-b09f-da0e4b48a9a8"
+    },
+    {
+      "subdomain": "kontiolahti",
+      "municipalityName": "Kontiolahti",
+      "provider": "JAMIX",
+      "url": "https://fi.jamix.cloud/apps/menu/?anro=96005&k=2&mt=2",
+      "defaultOptionId": "2"
+    },
+    {
+      "subdomain": "kuusamo",
+      "municipalityName": "Kuusamo",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/PPPKookkiAromieMenus/FI/Default/Kuusamo/_/Page/home",
+      "defaultOptionId": "260f86f8-ec61-4930-9aab-a2bf4b927e79"
+    },
+    {
+      "subdomain": "laitila",
+      "municipalityName": "Laitila",
+      "provider": "JAMIX",
+      "url": "https://fi.jamix.cloud/apps/menu/?anro=95888&k=3&mt=5",
+      "defaultOptionId": "5"
+    },
+    {
+      "subdomain": "liperi",
+      "municipalityName": "Liperi",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/AromieMenus/FI/Liperi/Liperi/Paivakoti/Restaurant.aspx",
+      "defaultOptionId": "224efeb3-96a6-422f-b2f5-77a270d4d3f7"
+    },
+    {
+      "subdomain": "lohja",
+      "municipalityName": "Lohja",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/LohjaAromieMenus/FI/Default/Lohja/_/Page/home",
+      "defaultOptionId": "aed6f8de-9ea2-4ba5-9dab-9869c6149aa2"
+    },
     {
       "subdomain": "outokumpu",
       "municipalityName": "Outokumpu",
@@ -9,6 +94,27 @@
       "url": "https://aromimenu.cgisaas.fi/AromieMenus/FI/Outokumpu/Outokumpu/Paivakoti/Restaurant.aspx",
       "defaultOptionId": "2df5372c-5171-43ee-9541-e379dc129559",
       "roundTheClockOptionId": "a918b55e-8dbd-43e6-b483-e93a727fe257"
+    },
+    {
+      "subdomain": "ristijarvi",
+      "municipalityName": "Ristijärvi",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/AttendoAromieMenus/FI/Default/vireko/_/Page/home",
+      "defaultOptionId": "9bd15c64-ab2e-4844-999f-f44183c6603d"
+    },
+    {
+      "subdomain": "tohmajarvi",
+      "municipalityName": "Tohmajärvi",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/PolkkaAromieMenus/FI/Default/Joensuu/TOHMAVA/Page/Restaurant",
+      "defaultOptionId": "69aa33e3-904e-455f-95f7-0436f449b15a"
+    },
+    {
+      "subdomain": "valkeakoski",
+      "municipalityName": "Valkeakoski",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/ValkeakoskiAkaaAromieMenus/FI/Default/Valkeakoski/_/Page/home",
+      "defaultOptionId": "1c230cef-5fdd-4061-b69a-4f99ba1b091d"
     }
   ]
 }

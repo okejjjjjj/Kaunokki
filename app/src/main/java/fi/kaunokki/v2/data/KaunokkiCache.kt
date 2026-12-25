@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
+import fi.kaunokki.v2.R
 
 class KaunokkiCache(context: Context) {
 
@@ -41,10 +42,14 @@ class KaunokkiCache(context: Context) {
         }.getOrNull()
     }
 
-    fun clearAll() {
+    fun clearAll(includePublicPresets: Boolean = true) {
         synchronized(ioLock) {
             runCatching {
-                cacheDir.listFiles()?.forEach { it.delete() }
+                cacheDir.listFiles()?.forEach { file ->
+                    if (includePublicPresets || file.name != FILE_MEAL_PRESETS) {
+                        file.delete()
+                    }
+                }
             }
         }
     }
@@ -536,7 +541,7 @@ class KaunokkiCache(context: Context) {
                 specsByChild = specsByChild,
                 deleteOld = o.optBoolean("deleteOld", true),
                 label = o.optString("label", "${allSpecs.size} pv"),
-                errorMessage = o.optString("errorMessage", "Tallennus odottaa yhteyttä"),
+                errorMessage = o.optString("errorMessage", KaunokkiStrings.get(R.string.pending_save_title)),
                 createdAtMs = createdAt
             )
         }.getOrNull()
@@ -701,23 +706,11 @@ class KaunokkiCache(context: Context) {
         }.getOrNull()
     }
 
-    fun clearMealMenu() {
-        synchronized(ioLock) {
-            runCatching { File(cacheDir, FILE_MEAL_MENU).delete() }
-        }
-    }
-
     fun saveMealMenuPresetsJson(rawJson: String) {
         writeText(FILE_MEAL_PRESETS, rawJson)
     }
 
     fun loadMealMenuPresetsJson(): String? = readText(FILE_MEAL_PRESETS)
-
-    fun clearMealMenuPresets() {
-        synchronized(ioLock) {
-            runCatching { File(cacheDir, FILE_MEAL_PRESETS).delete() }
-        }
-    }
 
     companion object {
         private val ioLock = Any()

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,8 +26,6 @@ import androidx.compose.ui.unit.dp
 import fi.kaunokki.v2.data.BackupPersonInfo
 import fi.kaunokki.v2.data.GrowthFolderItem
 import fi.kaunokki.v2.data.GuardianContactInfo
-import fi.kaunokki.v2.data.ShiftTemplate
-import fi.kaunokki.v2.data.ThemeMode
 import fi.kaunokki.v2.ui.state.KaunokkiUiState
 import fi.kaunokki.v2.ui.state.MoreSection
 import fi.kaunokki.v2.ui.theme.AccentPalette
@@ -40,6 +37,12 @@ import fi.kaunokki.v2.ui.theme.MainScreenTopBar
 import fi.kaunokki.v2.ui.theme.kaunokkiScreenBackdrop
 import fi.kaunokki.v2.ui.theme.KaunokkiIcons
 import fi.kaunokki.v2.ui.theme.LocalKaunokkiColors
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import fi.kaunokki.v2.ui.theme.rememberIsLandscape
+import fi.kaunokki.v2.ui.theme.TopBarMenuButton
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 @Composable
 fun MoreHubScreen(
@@ -57,31 +60,8 @@ fun MoreHubScreen(
     onCloseFolder: () -> Unit,
     onRefreshPlan: () -> Unit,
     onRefreshPermissions: () -> Unit,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onWeekendsOverrideChange: (Boolean) -> Unit,
-    onReminderHoursChange: (Int) -> Unit,
-    onMonthlyHourLimitChange: (Int) -> Unit,
-    onNotificationsEnabledChange: (Boolean) -> Unit,
-    onNotifyMissingShiftsChange: (Boolean) -> Unit,
-    onNotifyMessagesChange: (Boolean) -> Unit,
-    onNotifyBulletinsChange: (Boolean) -> Unit,
-    onNotifyPermissionsChange: (Boolean) -> Unit,
-    onNotifyDiscussionsChange: (Boolean) -> Unit,
-    onNotifWindowChange: (Int, Int) -> Unit,
-    onMissingReminderDaysChange: (Int) -> Unit,
-    onLockCutoffHourChange: (Int) -> Unit,
-    onEditTemplate: (ShiftTemplate?) -> Unit,
-    onTestNotification: () -> Unit,
     onOpenBrowserPath: (String) -> Unit,
-    onMealMenuEnabledChange: (Boolean) -> Unit = {},
-    onMealMenuCustomUrlChange: (String) -> Unit = {},
-    onMealMenuOptionChange: (String) -> Unit = {},
-    onMealMenuShowOnFreeDaysChange: (Boolean) -> Unit = {},
-    onRefreshMealMenu: () -> Unit = {},
-    onMealMenuPresetsJsonUrlChange: (String) -> Unit = {},
-    onRefreshMealMenuPresets: () -> Unit = {},
-    onLogout: () -> Unit,
-    onClearAllAppData: () -> Unit
+    onOpenSettings: () -> Unit = {}
 ) {
     when (state.moreSection) {
         MoreSection.HUB -> MoreHubLanding(
@@ -89,7 +69,8 @@ fun MoreHubScreen(
             onSelectSection = onSelectSection,
             onSelectChild = onSelectChild,
             onCycleChild = onCycleChild,
-            onOpenBrowserPath = onOpenBrowserPath
+            onOpenBrowserPath = onOpenBrowserPath,
+            onOpenSettings = onOpenSettings
         )
         MoreSection.CONTACTS -> ContactsSubScreen(
             state = state,
@@ -100,13 +81,15 @@ fun MoreHubScreen(
             onSaveGuardian = onSaveGuardian,
             onSaveBackupPerson = onSaveBackupPerson,
             onDeleteBackupPerson = onDeleteBackupPerson,
-            onOpenBrowser = { onOpenBrowserPath("/childInfo") }
+            onOpenBrowser = { onOpenBrowserPath("/childInfo") },
+            onOpenSettings = onOpenSettings
         )
         MoreSection.DISCUSSIONS -> DiscussionsSubScreen(
             state = state,
             onBack = { onSelectSection(MoreSection.HUB) },
             onRefresh = onRefreshDiscussions,
-            onOpenBrowser = { onOpenBrowserPath("/discussionBooking") }
+            onOpenBrowser = { onOpenBrowserPath("/discussionBooking") },
+            onOpenSettings = onOpenSettings
         )
         MoreSection.GROWTH_FOLDER -> GrowthFolderSubScreen(
             state = state,
@@ -118,7 +101,8 @@ fun MoreHubScreen(
             onCycleChild = onCycleChild,
             onSortChange = onRefreshGrowth,
             onOpenFolder = onOpenFolder,
-            onOpenBrowser = { onOpenBrowserPath("/growthfolder") }
+            onOpenBrowser = { onOpenBrowserPath("/growthfolder") },
+            onOpenSettings = onOpenSettings
         )
         MoreSection.VASU -> VasuSubScreen(
             state = state,
@@ -129,43 +113,15 @@ fun MoreHubScreen(
             onOpenBrowser = {
                 val cid = state.activeChild?.id
                 onOpenBrowserPath(if (cid != null) "/combinedplan/$cid" else "/caretimecalendar")
-            }
+            },
+            onOpenSettings = onOpenSettings
         )
         MoreSection.PERMISSIONS -> PermissionsSubScreen(
             state = state,
             onBack = { onSelectSection(MoreSection.HUB) },
             onRefresh = onRefreshPermissions,
-            onOpenBrowser = { onOpenBrowserPath("/permissions") }
-        )
-        MoreSection.SETTINGS -> SettingsSubScreen(
-            state = state,
-            onBack = { onSelectSection(MoreSection.HUB) },
-            onThemeModeChange = onThemeModeChange,
-            onWeekendsOverrideChange = onWeekendsOverrideChange,
-            onReminderHoursChange = onReminderHoursChange,
-            onMonthlyHourLimitChange = onMonthlyHourLimitChange,
-            onNotificationsEnabledChange = onNotificationsEnabledChange,
-            onNotifyMissingShiftsChange = onNotifyMissingShiftsChange,
-            onNotifyMessagesChange = onNotifyMessagesChange,
-            onNotifyBulletinsChange = onNotifyBulletinsChange,
-            onNotifyPermissionsChange = onNotifyPermissionsChange,
-            onNotifyDiscussionsChange = onNotifyDiscussionsChange,
-            onNotifWindowChange = onNotifWindowChange,
-            onMissingReminderDaysChange = onMissingReminderDaysChange,
-            onLockCutoffHourChange = onLockCutoffHourChange,
-            onEditTemplate = onEditTemplate,
-            onTestNotification = onTestNotification,
-            onOpenBrowser = { onOpenBrowserPath("/caretimecalendar") },
-            onOpenChangePasswordBrowser = { onOpenBrowserPath("/settings") },
-            onMealMenuEnabledChange = onMealMenuEnabledChange,
-            onMealMenuCustomUrlChange = onMealMenuCustomUrlChange,
-            onMealMenuOptionChange = onMealMenuOptionChange,
-            onMealMenuShowOnFreeDaysChange = onMealMenuShowOnFreeDaysChange,
-            onRefreshMealMenu = onRefreshMealMenu,
-            onMealMenuPresetsJsonUrlChange = onMealMenuPresetsJsonUrlChange,
-            onRefreshMealMenuPresets = onRefreshMealMenuPresets,
-            onLogout = onLogout,
-            onClearAllAppData = onClearAllAppData
+            onOpenBrowser = { onOpenBrowserPath("/permissions") },
+            onOpenSettings = onOpenSettings
         )
     }
 }
@@ -176,9 +132,11 @@ private fun MoreHubLanding(
     onSelectSection: (MoreSection) -> Unit,
     onSelectChild: (String) -> Unit,
     onCycleChild: () -> Unit,
-    onOpenBrowserPath: (String) -> Unit
+    onOpenBrowserPath: (String) -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     val kk = LocalKaunokkiColors.current
+    val isLandscape = rememberIsLandscape()
 
     Column(
         modifier = Modifier
@@ -191,7 +149,7 @@ private fun MoreHubLanding(
             state.username.takeIf { it.isNotBlank() }
         ).joinToString(" · ")
         MainScreenTopBar(
-            title = "Lisää",
+            title = stringResource(R.string.nav_daycare),
             subtitle = meta,
             navigationIcon = if (state.showChildSwitcher) {
                 {
@@ -205,87 +163,88 @@ private fun MoreHubLanding(
                         )
                     }
                 }
-            } else null
+            } else null,
+            actions = {
+                TopBarMenuButton(
+                    onOpenSettings = onOpenSettings,
+                    onOpenBrowser = { onOpenBrowserPath("/caretimecalendar") }
+                )
+            }
         )
 
-        LazyColumn(
-            contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 8.dp, bottom = KaunokkiDimens.ListBottomPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            item(key = "hub_contacts") {
+        val hubItems = listOf<Pair<String, @Composable () -> Unit>>(
+            "hub_contacts" to {
                 HubTileCard(
                     icon = KaunokkiIcons.Home,
-                    title = "Päiväkoti & perhe",
-                    subtitle = "Yhteystiedot, aukioloajat, huoltajat ja varahakijat",
+                    title = stringResource(R.string.hub_contacts_title),
+                    subtitle = stringResource(R.string.hub_contacts_subtitle),
                     accent = kk.accentTeal,
                     borderColor = kk.subtleBorder,
                     onClick = { onSelectSection(MoreSection.CONTACTS) }
                 )
-            }
-            item(key = "hub_discussions") {
-                val badge = if (state.stats.availableDiscussionDates > 0) "${state.stats.availableDiscussionDates} vapaata" else null
+            },
+            "hub_discussions" to {
+                val badge = if (state.stats.availableDiscussionDates > 0) {
+                    stringResource(R.string.hub_discussions_badge_available, state.stats.availableDiscussionDates)
+                } else null
                 HubTileCard(
                     icon = KaunokkiIcons.EventNote,
-                    title = "Keskusteluajat",
-                    subtitle = "Varattavat ja tulevat keskusteluajat",
+                    title = stringResource(R.string.hub_discussions_title),
+                    subtitle = stringResource(R.string.hub_discussions_subtitle),
                     badge = badge,
                     accent = kk.accentIndigo,
                     borderColor = kk.subtleBorder,
                     onClick = { onSelectSection(MoreSection.DISCUSSIONS) }
                 )
-            }
-            item(key = "hub_growth") {
+            },
+            "hub_growth" to {
                 HubTileCard(
                     icon = KaunokkiIcons.Folder,
-                    title = "Pedagoginen dokumentaatio",
-                    subtitle = "Kasvunkansion kuvat ja kansiot",
+                    title = stringResource(R.string.hub_growth_title),
+                    subtitle = stringResource(R.string.hub_growth_subtitle),
                     accent = kk.accentAmber,
                     borderColor = kk.subtleBorder,
                     onClick = { onSelectSection(MoreSection.GROWTH_FOLDER) }
                 )
-            }
-            item(key = "hub_vasu") {
+            },
+            "hub_vasu" to {
                 HubTileCard(
                     icon = KaunokkiIcons.Description,
-                    title = "Varhaiskasvatussuunnitelma",
-                    subtitle = "Lapsen VASU, ryhmän tavoitteet ja keskustelut",
+                    title = stringResource(R.string.hub_vasu_title),
+                    subtitle = stringResource(R.string.hub_vasu_subtitle),
                     accent = kk.accentViolet,
                     borderColor = kk.subtleBorder,
                     onClick = { onSelectSection(MoreSection.VASU) }
                 )
-            }
-            item(key = "hub_permissions") {
+            },
+            "hub_permissions" to {
                 val openPerms = state.stats.unansweredPermissions
                 HubTileCard(
                     icon = KaunokkiIcons.VerifiedUser,
-                    title = "Luvat ja suostumukset",
-                    subtitle = if (openPerms > 0) "Vastaamattomia lupia odottaa" else "Kunnan ja päiväkodin suostumukset",
-                    badge = if (openPerms > 0) "$openPerms avointa" else null,
+                    title = stringResource(R.string.hub_permissions_title),
+                    subtitle = if (openPerms > 0) {
+                        stringResource(R.string.hub_permissions_subtitle_open)
+                    } else {
+                        stringResource(R.string.hub_permissions_subtitle_default)
+                    },
+                    badge = if (openPerms > 0) {
+                        stringResource(R.string.hub_permissions_badge_open, openPerms)
+                    } else null,
                     accent = kk.accentEmerald,
                     borderColor = if (openPerms > 0) kk.warnBorder else kk.subtleBorder,
                     onClick = { onSelectSection(MoreSection.PERMISSIONS) }
                 )
             }
-            item(key = "hub_browser") {
-                HubTileCard(
-                    icon = KaunokkiIcons.OpenInBrowser,
-                    title = "Avaa DaisyFamily selaimessa",
-                    subtitle = "Avaa verkkopalvelun ulkoisessa selaimessa",
-                    accent = kk.accentSky,
-                    borderColor = kk.subtleBorder,
-                    onClick = { onOpenBrowserPath("/caretimecalendar") }
-                )
-            }
-            item(key = "hub_settings") {
-                HubTileCard(
-                    icon = KaunokkiIcons.Settings,
-                    title = "Asetukset & vuoropohjat",
-                    subtitle = "Teema, vuoropohjat, muistutukset ja tili",
-                    accent = kk.accentCoral,
-                    borderColor = kk.subtleBorder,
-                    onClick = { onSelectSection(MoreSection.SETTINGS) }
-                )
+        )
+        LazyVerticalGrid(
+            columns = if (isLandscape) GridCells.Adaptive(minSize = 290.dp) else GridCells.Fixed(1),
+            contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 8.dp, bottom = KaunokkiDimens.ListBottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            hubItems.forEach { (key, tile) ->
+                item(key = key) { tile() }
             }
         }
     }

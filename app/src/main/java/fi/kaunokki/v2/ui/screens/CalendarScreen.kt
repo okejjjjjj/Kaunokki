@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,6 +47,16 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.Alignment
+import fi.kaunokki.v2.ui.theme.rememberIsLandscape
+import fi.kaunokki.v2.ui.theme.TopBarMenuButton
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.ui.res.stringResource
 
 private sealed class CalendarRowItem {
     data class WeekHeader(
@@ -188,9 +194,11 @@ fun CalendarScreen(
     onRetryPendingSave: () -> Unit,
     onDismissPendingSave: () -> Unit,
     onOpenBrowserCalendar: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onToggleCalendarView: () -> Unit = {},
     onOpenMealMenu: (CalendarDay, DayMealMenu) -> Unit = { _, _ -> },
-    externalListState: LazyListState? = null,
+    onRefreshMealMenu: () -> Unit = onRefresh,
+    externalGridState: LazyGridState? = null,
     externalAutoScrolled: Boolean? = null,
     onMarkAutoScrolled: (() -> Unit)? = null
 ) {
@@ -254,8 +262,9 @@ fun CalendarScreen(
     val initialTargetIndex = remember(state.selectedChildId, rowItems.isNotEmpty()) {
         computeCalendarTargetIndex(state, rowItems, headerOffset, todayIso)
     }
-    val fallbackListState = rememberLazyListState(initialFirstVisibleItemIndex = initialTargetIndex)
-    val listState = externalListState ?: fallbackListState
+    val isLandscape = rememberIsLandscape()
+    val fallbackGridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialTargetIndex)
+    val gridState = externalGridState ?: fallbackGridState
     var localAutoScrolledOnce by remember(state.selectedChildId, rowItems.isNotEmpty()) {
         mutableStateOf(rowItems.isNotEmpty())
     }
@@ -270,7 +279,7 @@ fun CalendarScreen(
             markAutoScrolled()
             val target = computeCalendarTargetIndex(state, rowItems, headerOffset, todayIso)
             if (target > 0) {
-                listState.scrollToItem(target)
+                gridState.scrollToItem(target)
             }
         }
     }
@@ -293,13 +302,13 @@ fun CalendarScreen(
                 ?: state.siteName.takeIf { it.isNotBlank() }
         }
         val calSubtitle = listOfNotNull(
-            if (state.isDemoMode) "Demotila" else null,
+            if (state.isDemoMode) stringResource(R.string.label_demo_mode) else null,
             childHeaderTag,
             placeTag
         ).joinToString(" · ")
 
         MainScreenTopBar(
-            title = "Hoitoajat",
+            title = stringResource(R.string.calendar_title),
             subtitle = calSubtitle,
             titleLeadingIcon = {
                 Image(
@@ -326,13 +335,12 @@ fun CalendarScreen(
             actions = {
                 TopBarCircleButton(
                     icon = KaunokkiIcons.Refresh,
-                    contentDescription = "Päivitä",
+                    contentDescription = stringResource(R.string.action_refresh),
                     onClick = onRefresh
                 )
-                TopBarCircleButton(
-                    icon = KaunokkiIcons.OpenInBrowser,
-                    contentDescription = "Avaa verkkosivut selaimessa",
-                    onClick = onOpenBrowserCalendar
+                TopBarMenuButton(
+                    onOpenSettings = onOpenSettings,
+                    onOpenBrowser = onOpenBrowserCalendar
                 )
             }
         )
@@ -344,14 +352,18 @@ fun CalendarScreen(
         if (state.isOfflineCacheShown && !state.isBusy) {
             val stamp = TimeFormatHelper.formatEpochShortFi(state.lastSyncEpochMs)
             KaunokkiBanner(
-                text = if (stamp.isNotBlank()) "Offline-välimuisti · päivitetty $stamp" else "Näytetään tallennettu välimuisti",
+                text = if (stamp.isNotBlank()) {
+                    stringResource(R.string.calendar_offline_cache_stamped, stamp)
+                } else {
+                    stringResource(R.string.calendar_offline_cache_default)
+                },
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 icon = KaunokkiIcons.CloudOff,
                 iconSize = 16.dp,
                 textStyle = MaterialTheme.typography.labelSmall,
                 verticalPadding = 7.dp,
-                actionLabel = "Päivitä",
+                actionLabel = stringResource(R.string.action_refresh),
                 onAction = onRefresh,
                 modifier = Modifier.padding(horizontal = KaunokkiDimens.ScreenHorizontalPadding, vertical = 4.dp)
             )
@@ -376,7 +388,7 @@ fun CalendarScreen(
                 icon = KaunokkiIcons.Warning,
                 horizontalPadding = 14.dp,
                 verticalPadding = 10.dp,
-                actionLabel = "Selain",
+                actionLabel = stringResource(R.string.action_browser_short),
                 onAction = onOpenBrowserCalendar,
                 modifier = Modifier.padding(horizontal = KaunokkiDimens.ScreenHorizontalPadding, vertical = 6.dp)
             )
@@ -390,93 +402,152 @@ fun CalendarScreen(
         }
         val subtleMarkFree = !hasUnmarkedInLockWindow && state.missingCount == 0
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = KaunokkiDimens.ScreenHorizontalPadding, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            CalendarQuickActionPill(
-                icon = KaunokkiIcons.BeachAccess,
-                label = "Merkitse vapaat",
-                accent = kk.accentTeal,
-                subtle = subtleMarkFree,
-                onClick = onOpenMarkFree,
-                modifier = Modifier.weight(1f)
-            )
-            CalendarQuickActionPill(
-                icon = KaunokkiIcons.Today,
-                label = "Tänään",
-                accent = kk.accentCoral,
-                onClick = {
-                    if (state.calendarGridView) {
-                        val todayYm = runCatching { YearMonth.parse(todayIso.take(7)) }.getOrElse { YearMonth.now() }
-                        displayedGridMonthKey = todayYm.toString()
-                        selectedDateIso = todayIso
-                        val key = todayYm.toString()
+        val onJumpToday: () -> Unit = {
+            if (state.calendarGridView) {
+                val todayYm = runCatching { YearMonth.parse(todayIso.take(7)) }.getOrElse { YearMonth.now() }
+                displayedGridMonthKey = todayYm.toString()
+                selectedDateIso = todayIso
+                val key = todayYm.toString()
+                if (key in state.availableSummaryMonths && key != state.selectedSummaryMonth) {
+                    onSelectSummaryMonth(key)
+                }
+            } else {
+                val idx = lazyIndexOfDate { it.dateIso >= todayIso }
+                if (idx >= 0) scope.launch { gridState.animateScrollToItem(idx) }
+            }
+        }
+        val onJumpLockWindow: () -> Unit = {
+            if (state.calendarGridView) {
+                val target = state.days.firstOrNull { it.dateIso >= todayIso && it.canEdit }
+                if (target != null) {
+                    val ym = runCatching { YearMonth.parse(target.dateIso.take(7)) }.getOrNull()
+                    if (ym != null) {
+                        val key = ym.toString()
+                        displayedGridMonthKey = key
                         if (key in state.availableSummaryMonths && key != state.selectedSummaryMonth) {
                             onSelectSummaryMonth(key)
                         }
-                    } else {
-                        val idx = lazyIndexOfDate { it.dateIso >= todayIso }
-                        if (idx >= 0) scope.launch { listState.animateScrollToItem(idx) }
                     }
-                },
-                modifier = Modifier.weight(1f)
-            )
-            CalendarQuickActionPill(
-                icon = KaunokkiIcons.LockOpen,
-                label = "Lukittuva jakso",
-                accent = kk.accentAmber,
-                onClick = {
-                    if (state.calendarGridView) {
-                        val target = state.days.firstOrNull { it.dateIso >= todayIso && it.canEdit }
-                        if (target != null) {
-                            val ym = runCatching { YearMonth.parse(target.dateIso.take(7)) }.getOrNull()
-                            if (ym != null) {
-                                val key = ym.toString()
-                                displayedGridMonthKey = key
-                                if (key in state.availableSummaryMonths && key != state.selectedSummaryMonth) {
-                                    onSelectSummaryMonth(key)
-                                }
-                            }
-                            selectedDateIso = target.dateIso
-                        }
-                    } else {
-                        val idx = lazyIndexOfDate { it.dateIso >= todayIso && it.canEdit }
-                        if (idx >= 0) scope.launch { listState.animateScrollToItem(idx) }
-                    }
-                },
-                modifier = Modifier.weight(1f)
-            )
-            CalendarQuickActionPill(
-                icon = if (state.calendarGridView) KaunokkiIcons.ViewList else KaunokkiIcons.CalendarGrid,
-                label = if (state.calendarGridView) "Lista" else "Ruudukko",
-                accent = kk.accentIndigo,
-                onClick = onToggleCalendarView,
-                modifier = Modifier.weight(1f)
-            )
+                    selectedDateIso = target.dateIso
+                }
+            } else {
+                val idx = lazyIndexOfDate { it.dateIso >= todayIso && it.canEdit }
+                if (idx >= 0) scope.launch { gridState.animateScrollToItem(idx) }
+            }
+        }
+        val renderSummaryBar: @Composable (Modifier) -> Unit = { barMod ->
+            state.monthlySummary?.let { summary ->
+                val childMonthSummaries = state.serverMonthSummariesByMonth[summary.yearMonthKey].orEmpty()
+                val summaryChildName = if (isAllKids && summary.isOfficialSummary) {
+                    val srvChildId = state.serverMonthSummaries[summary.yearMonthKey]?.childId
+                    state.children.firstOrNull { it.id == srvChildId }?.displayName
+                        ?: state.children.firstOrNull()?.displayName
+                } else null
+                PinnedMonthlyHoursBar(
+                    summary = summary,
+                    availableMonths = state.availableSummaryMonths,
+                    onSelectMonth = onSelectSummaryMonth,
+                    modifier = barMod,
+                    summaryChildName = summaryChildName,
+                    children = state.children,
+                    childPalettes = kk.childPalettes,
+                    childMonthSummaries = childMonthSummaries,
+                    isAllChildrenMode = isAllKids,
+                    onSelectChild = onSelectChild
+                )
+            }
         }
 
-        state.monthlySummary?.let { summary ->
-            val childMonthSummaries = state.serverMonthSummariesByMonth[summary.yearMonthKey].orEmpty()
-            val summaryChildName = if (isAllKids && summary.isOfficialSummary) {
-                val srvChildId = state.serverMonthSummaries[summary.yearMonthKey]?.childId
-                state.children.firstOrNull { it.id == srvChildId }?.displayName
-                    ?: state.children.firstOrNull()?.displayName
-            } else null
-            PinnedMonthlyHoursBar(
-                summary = summary,
-                availableMonths = state.availableSummaryMonths,
-                onSelectMonth = onSelectSummaryMonth,
-                modifier = Modifier.padding(horizontal = KaunokkiDimens.ScreenHorizontalPadding, vertical = 4.dp),
-                summaryChildName = summaryChildName,
-                children = state.children,
-                childPalettes = kk.childPalettes,
-                childMonthSummaries = childMonthSummaries,
-                isAllChildrenMode = isAllKids,
-                onSelectChild = onSelectChild
-            )
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = KaunokkiDimens.ScreenHorizontalPadding, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Row(
+                    modifier = Modifier.weight(if (state.monthlySummary != null) 1.18f else 1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CalendarQuickActionPill(
+                        icon = KaunokkiIcons.BeachAccess,
+                        label = stringResource(R.string.calendar_pill_free_short),
+                        contentDescription = stringResource(R.string.calendar_pill_mark_free),
+                        accent = kk.accentTeal,
+                        subtle = subtleMarkFree,
+                        compact = true,
+                        onClick = onOpenMarkFree,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CalendarQuickActionPill(
+                        icon = KaunokkiIcons.Today,
+                        label = stringResource(R.string.calendar_pill_today),
+                        accent = kk.accentCoral,
+                        compact = true,
+                        onClick = onJumpToday,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CalendarQuickActionPill(
+                        icon = KaunokkiIcons.LockOpen,
+                        label = stringResource(R.string.calendar_pill_lock_short),
+                        contentDescription = stringResource(R.string.calendar_pill_lock_window),
+                        accent = kk.accentAmber,
+                        compact = true,
+                        onClick = onJumpLockWindow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CalendarQuickActionPill(
+                        icon = if (state.calendarGridView) KaunokkiIcons.ViewList else KaunokkiIcons.CalendarGrid,
+                        label = if (state.calendarGridView) stringResource(R.string.calendar_pill_list) else stringResource(R.string.calendar_pill_grid),
+                        accent = kk.accentIndigo,
+                        compact = true,
+                        onClick = onToggleCalendarView,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (state.monthlySummary != null) {
+                    renderSummaryBar(Modifier.weight(0.82f))
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = KaunokkiDimens.ScreenHorizontalPadding, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CalendarQuickActionPill(
+                    icon = KaunokkiIcons.BeachAccess,
+                    label = stringResource(R.string.calendar_pill_mark_free),
+                    accent = kk.accentTeal,
+                    subtle = subtleMarkFree,
+                    onClick = onOpenMarkFree,
+                    modifier = Modifier.weight(1f)
+                )
+                CalendarQuickActionPill(
+                    icon = KaunokkiIcons.Today,
+                    label = stringResource(R.string.calendar_pill_today),
+                    accent = kk.accentCoral,
+                    onClick = onJumpToday,
+                    modifier = Modifier.weight(1f)
+                )
+                CalendarQuickActionPill(
+                    icon = KaunokkiIcons.LockOpen,
+                    label = stringResource(R.string.calendar_pill_lock_window),
+                    accent = kk.accentAmber,
+                    onClick = onJumpLockWindow,
+                    modifier = Modifier.weight(1f)
+                )
+                CalendarQuickActionPill(
+                    icon = if (state.calendarGridView) KaunokkiIcons.ViewList else KaunokkiIcons.CalendarGrid,
+                    label = if (state.calendarGridView) stringResource(R.string.calendar_pill_list) else stringResource(R.string.calendar_pill_grid),
+                    accent = kk.accentIndigo,
+                    onClick = onToggleCalendarView,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            renderSummaryBar(Modifier.padding(horizontal = KaunokkiDimens.ScreenHorizontalPadding, vertical = 4.dp))
         }
 
         PullToRefreshBox(
@@ -488,13 +559,13 @@ fun CalendarScreen(
         ) {
             if (rowItems.isEmpty() && !state.isBusy) {
                 EmptyStateBox(
-                    title = "Kalenteria ei voitu ladata",
+                    title = stringResource(R.string.calendar_empty_title),
                     message = state.lastError?.let {
                         TimeFormatHelper.formatGuidedErrorMessage(it)
-                    } ?: "Vedä alas päivittääksesi tai tarkista tilanne verkkosivuilta selaimessa.",
-                    actionLabel = "Yritä uudelleen",
+                    } ?: stringResource(R.string.calendar_empty_message),
+                    actionLabel = stringResource(R.string.action_retry),
                     onAction = onRefresh,
-                    secondaryActionLabel = "Avaa selaimessa",
+                    secondaryActionLabel = stringResource(R.string.action_open_in_browser),
                     onSecondaryAction = onOpenBrowserCalendar
                 )
             } else {
@@ -521,17 +592,63 @@ fun CalendarScreen(
                             onDayTap = onDayTap,
                             onDayLongPress = onDayLongPress,
                             onOpenMarkFree = onOpenMarkFree,
-                            onOpenMealMenu = onOpenMealMenu
+                            onOpenMealMenu = onOpenMealMenu,
+                            onRefreshMealMenu = onRefreshMealMenu,
+                            onOpenSettings = onOpenSettings,
+                            isLandscape = isLandscape
                         )
                     } else {
-                        LazyColumn(
-                            state = listState,
+                        val currentWeekKey = remember(todayIso) { TimeFormatHelper.isoWeekKey(todayIso, 0) }
+                        val weeksWithMealMenu = remember(state.mealMenuDays) {
+                            state.mealMenuDays.keys.map { TimeFormatHelper.isoWeekKey(it, 0) }.toSet()
+                        }
+                        val renderDayCard: @Composable (CalendarDay) -> Unit = { day ->
+                            val showAllChildren = state.children.size > 1 && state.selectedChildId.isBlank()
+                            val dayChildName = if (showAllChildren) {
+                                state.children.firstOrNull { it.id == day.primaryChildId }?.displayName
+                                    ?: state.activeChild?.displayName
+                            } else null
+                            val showMealForDay = state.mealMenuEnabled &&
+                                (state.mealMenuShowOnFreeDays || (day.hasAnyCareTime && !day.isSick && !day.isAbsent))
+                            val dayMeal = if (showMealForDay) state.mealMenuDays[day.dateIso] else null
+                            val missingMealNotice = resolveMissingMealNotice(
+                                state = state,
+                                day = day,
+                                todayIso = todayIso,
+                                currentWeekKey = currentWeekKey,
+                                weeksWithMealMenu = weeksWithMealMenu,
+                                onRetryMealMenu = onRefreshMealMenu,
+                                onOpenSettings = onOpenSettings
+                            )
+                            CalendarDayCard(
+                                day = day,
+                                todayIso = todayIso,
+                                isToday = day.dateIso == todayIso,
+                                isInteractive = day.isInteractiveOn(todayIso),
+                                childBadge = dayChildName,
+                                children = state.children,
+                                childPalettes = kk.childPalettes,
+                                showAllChildren = showAllChildren,
+                                onTap = { onDayTap(day) },
+                                onLongPress = { onDayLongPress(day) },
+                                dayMealMenu = dayMeal,
+                                onMealMenuClick = { menu -> onOpenMealMenu(day, menu) },
+                                missingMealNotice = missingMealNotice
+                            )
+                        }
+                        LazyVerticalGrid(
+                            columns = if (isLandscape) GridCells.Adaptive(minSize = 300.dp) else GridCells.Fixed(1),
+                            state = gridState,
                             contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 4.dp, bottom = KaunokkiDimens.ListBottomPadding),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             if (hasHeroCard) {
-                                item(key = "hero_card") {
+                                item(
+                                    key = "hero_card",
+                                    span = { GridItemSpan(maxLineSpan) }
+                                ) {
                                     CalendarHeroCard(
                                         state = state,
                                         onMarkFreeClick = onOpenMarkFree
@@ -546,6 +663,12 @@ fun CalendarScreen(
                                         is CalendarRowItem.WeekHeader -> "w_${item.weekNumber}_${item.firstDateIso}"
                                         is CalendarRowItem.LockBoundaryDivider -> if (item.isPrimaryLockEdge) "lock_edge_primary" else "lock_edge_window"
                                         is CalendarRowItem.DayCard -> "day_${item.day.dateIso}"
+                                    }
+                                },
+                                span = { item ->
+                                    when (item) {
+                                        is CalendarRowItem.DayCard -> GridItemSpan(1)
+                                        else -> GridItemSpan(maxLineSpan)
                                     }
                                 },
                                 contentType = { item ->
@@ -573,30 +696,7 @@ fun CalendarScreen(
                                             onCopyWeek = { onOpenCopyWeek(item.weekNumber, item.isoWeekKey) }
                                         )
                                     }
-                                    is CalendarRowItem.DayCard -> {
-                                        val showAllChildren = state.children.size > 1 && state.selectedChildId.isBlank()
-                                        val dayChildName = if (showAllChildren) {
-                                            state.children.firstOrNull { it.id == item.day.primaryChildId }?.displayName
-                                                ?: state.activeChild?.displayName
-                                        } else null
-                                        val showMealForDay = state.mealMenuEnabled &&
-                                            (state.mealMenuShowOnFreeDays || (item.day.hasAnyCareTime && !item.day.isSick && !item.day.isAbsent))
-                                        val dayMeal = if (showMealForDay) state.mealMenuDays[item.day.dateIso] else null
-                                        CalendarDayCard(
-                                            day = item.day,
-                                            todayIso = todayIso,
-                                            isToday = item.day.dateIso == todayIso,
-                                            isInteractive = item.day.isInteractiveOn(todayIso),
-                                            childBadge = dayChildName,
-                                            children = state.children,
-                                            childPalettes = kk.childPalettes,
-                                            showAllChildren = showAllChildren,
-                                            onTap = { onDayTap(item.day) },
-                                            onLongPress = { onDayLongPress(item.day) },
-                                            dayMealMenu = dayMeal,
-                                            onMealMenuClick = { menu -> onOpenMealMenu(item.day, menu) }
-                                        )
-                                    }
+                                    is CalendarRowItem.DayCard -> renderDayCard(item.day)
                                 }
                             }
                         }

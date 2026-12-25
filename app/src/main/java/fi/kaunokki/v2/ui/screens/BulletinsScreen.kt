@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +51,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalContext
 import fi.kaunokki.v2.data.KaunokkiShareHelper
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import fi.kaunokki.v2.ui.theme.rememberIsLandscape
+import fi.kaunokki.v2.ui.theme.TopBarMenuButton
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,12 +69,14 @@ fun BulletinsScreen(
     onToggleAcknowledged: (String) -> Unit,
     onAcknowledgeAll: () -> Unit,
     onToggleHideAcknowledged: (Boolean) -> Unit,
-    onOpenBrowserBulletins: () -> Unit
+    onOpenBrowserBulletins: () -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     LaunchedEffect(state.bulletins) {
         if (state.bulletins.isNotEmpty()) onMarkAllSeen()
     }
 
+    val isLandscape = rememberIsLandscape()
     val acknowledgedCount = remember(state.bulletins, state.acknowledgedBulletinIds) {
         state.bulletins.count { it.id in state.acknowledgedBulletinIds }
     }
@@ -86,24 +94,23 @@ fun BulletinsScreen(
             .kaunokkiScreenBackdrop()
     ) {
         MainScreenTopBar(
-            title = "Ilmoitukset",
+            title = stringResource(R.string.bulletins_title),
             actions = {
                 if (state.unacknowledgedBulletinCount > 0) {
                     TopBarCircleButton(
                         icon = KaunokkiIcons.DoneAll,
-                        contentDescription = "Pienennä kaikki",
+                        contentDescription = stringResource(R.string.bulletins_minimize_all),
                         onClick = onAcknowledgeAll
                     )
                 }
                 TopBarCircleButton(
                     icon = KaunokkiIcons.Refresh,
-                    contentDescription = "Päivitä",
+                    contentDescription = stringResource(R.string.action_refresh),
                     onClick = onRefresh
                 )
-                TopBarCircleButton(
-                    icon = KaunokkiIcons.OpenInBrowser,
-                    contentDescription = "Avaa selaimessa",
-                    onClick = onOpenBrowserBulletins
+                TopBarMenuButton(
+                    onOpenSettings = onOpenSettings,
+                    onOpenBrowser = onOpenBrowserBulletins
                 )
             }
         )
@@ -134,8 +141,11 @@ fun BulletinsScreen(
                     },
                     label = {
                         Text(
-                            if (state.hideAcknowledgedBulletins) "Näytä pienennetyt ($acknowledgedCount)"
-                            else "Piilota pienennetyt ($acknowledgedCount)"
+                            if (state.hideAcknowledgedBulletins) {
+                                stringResource(R.string.bulletins_show_minimized, acknowledgedCount)
+                            } else {
+                                stringResource(R.string.bulletins_hide_minimized, acknowledgedCount)
+                            }
                         )
                     }
                 )
@@ -152,21 +162,23 @@ fun BulletinsScreen(
             when {
                 state.bulletins.isEmpty() && !state.bulletinsLoading -> {
                     EmptyStateBox(
-                        message = "Ei aktiivisia ilmoituksia päiväkodilta. Jos päivityksessä tuli virhe, tarkista ilmoitukset verkkosivuilta selaimessa.",
-                        actionLabel = "Avaa selaimessa",
+                        message = stringResource(R.string.bulletins_empty_message),
+                        actionLabel = stringResource(R.string.action_open_in_browser),
                         onAction = onOpenBrowserBulletins
                     )
                 }
                 visibleBulletins.isEmpty() && !state.bulletinsLoading -> {
                     EmptyStateBox(
-                        message = "Kaikki ilmoitukset on pienennetty ja piilotettu.",
-                        actionLabel = "Näytä pienennetyt ilmoitukset ($acknowledgedCount)",
+                        message = stringResource(R.string.bulletins_all_hidden_message),
+                        actionLabel = stringResource(R.string.bulletins_show_minimized_all, acknowledgedCount),
                         onAction = { onToggleHideAcknowledged(false) }
                     )
                 }
                 else -> {
-                    LazyColumn(
+                    LazyVerticalGrid(
+                        columns = if (isLandscape) GridCells.Adaptive(minSize = 330.dp) else GridCells.Fixed(1),
                         contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 8.dp, bottom = KaunokkiDimens.ListBottomPadding),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -197,14 +209,15 @@ private fun BulletinCard(
     val context = LocalContext.current
     val dateLabel = TimeFormatHelper.formatIsoToFiDate(item.dateIso.ifBlank { item.startIso })
     val validUntil = TimeFormatHelper.formatIsoToFiDate(item.endIso)
-    val bulletinShareText = remember(item, dateLabel, validUntil) {
+    val defaultTitle = stringResource(R.string.bulletin_default_title)
+    val bulletinShareText = remember(item, dateLabel, validUntil, defaultTitle, context) {
         buildString {
-            val heading = item.title.ifBlank { item.recipientName.ifBlank { "Ilmoitus" } }
+            val heading = item.title.ifBlank { item.recipientName.ifBlank { defaultTitle } }
             append(heading)
             val meta = listOfNotNull(
                 item.recipientName.takeIf { it.isNotBlank() && it != heading },
                 dateLabel.takeIf { it.isNotBlank() },
-                validUntil.takeIf { it.isNotBlank() }?.let { "Voimassa $it asti" }
+                validUntil.takeIf { it.isNotBlank() }?.let { context.getString(R.string.bulletin_valid_until, it) }
             ).joinToString(" · ")
             if (meta.isNotBlank()) append("\n").append(meta)
             if (item.content.isNotBlank()) append("\n\n").append(item.content)
@@ -225,14 +238,14 @@ private fun BulletinCard(
             ) {
                 Icon(
                     imageVector = KaunokkiIcons.CheckCircle,
-                    contentDescription = "Luettu",
+                    contentDescription = stringResource(R.string.bulletin_read_cd),
                     tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.title.ifBlank { item.recipientName.ifBlank { "Ilmoitus" } },
+                        text = item.title.ifBlank { item.recipientName.ifBlank { defaultTitle } },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,7 +266,7 @@ private fun BulletinCard(
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     imageVector = KaunokkiIcons.ExpandMore,
-                    contentDescription = "Laajenna",
+                    contentDescription = stringResource(R.string.action_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
@@ -344,7 +357,7 @@ private fun BulletinCard(
                 ) {
                     if (validUntil.isNotBlank()) {
                         KaunokkiBadge(
-                            text = "Voimassa $validUntil asti",
+                            text = stringResource(R.string.bulletin_valid_until, validUntil),
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Normal,
@@ -354,12 +367,12 @@ private fun BulletinCard(
                     }
                     if (item.attachmentCount > 0) {
                         KaunokkiBadge(
-                            text = if (item.attachmentCount == 1) "1 liite" else "${item.attachmentCount} liitettä",
+                            text = pluralStringResource(R.plurals.bulletin_attachments, item.attachmentCount, item.attachmentCount),
                             containerColor = kk.accentTeal.container,
                             contentColor = kk.accentTeal.content,
                             borderColor = kk.accentTeal.border,
                             leadingIcon = KaunokkiIcons.AttachFile,
-                            leadingIconContentDescription = "Avaa liitteet",
+                            leadingIconContentDescription = stringResource(R.string.bulletin_open_attachments_cd),
                             horizontalPadding = 8.dp,
                             verticalPadding = 4.dp,
                             onClick = onOpenAttachments
@@ -375,33 +388,33 @@ private fun BulletinCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
                 KaunokkiBadge(
-                    text = "Kopioi",
+                    text = stringResource(R.string.action_copy),
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     leadingIcon = KaunokkiIcons.ContentCopy,
                     horizontalPadding = 9.dp,
                     verticalPadding = 5.dp,
                     onClick = {
-                        if (KaunokkiShareHelper.copyToClipboard(context, item.title.ifBlank { "Ilmoitus" }, bulletinShareText)) {
-                            Toast.makeText(context, "Kopioitu leikepöydälle", Toast.LENGTH_SHORT).show()
+                        if (KaunokkiShareHelper.copyToClipboard(context, item.title.ifBlank { defaultTitle }, bulletinShareText)) {
+                            Toast.makeText(context, context.getString(R.string.toast_copied_clipboard), Toast.LENGTH_SHORT).show()
                         }
                     }
                 )
                 KaunokkiBadge(
-                    text = "Jaa",
+                    text = stringResource(R.string.action_share),
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     leadingIcon = KaunokkiIcons.Share,
                     horizontalPadding = 9.dp,
                     verticalPadding = 5.dp,
                     onClick = {
-                        if (!KaunokkiShareHelper.shareText(context, item.title.ifBlank { "Ilmoitus" }, bulletinShareText)) {
-                            Toast.makeText(context, "Jakovalikkoa ei saatu avattua", Toast.LENGTH_SHORT).show()
+                        if (!KaunokkiShareHelper.shareText(context, item.title.ifBlank { defaultTitle }, bulletinShareText)) {
+                            Toast.makeText(context, context.getString(R.string.toast_share_menu_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
                 )
                 KaunokkiBadge(
-                    text = "Pienennä",
+                    text = stringResource(R.string.action_minimize),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     leadingIcon = KaunokkiIcons.Check,

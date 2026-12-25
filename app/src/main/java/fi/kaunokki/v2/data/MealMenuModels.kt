@@ -27,13 +27,6 @@ data class DayMealMenu(
     val dateIso: String,
     val meals: List<MealSection>
 ) {
-    fun lunchSummary(): String? {
-        val primary = meals.firstOrNull { it.title.contains("lounas", ignoreCase = true) }
-            ?: meals.firstOrNull()
-            ?: return null
-        return formatSectionSummary(primary)
-    }
-
     /**
      * Palauttaa päiväkorttiin vain pääruoat (Lounas / Päivällinen), joiden tarjoiluaika
      * osuu lapsen hoitojaksoihin. Jos careIntervals on tyhjä (esim. vapaapäivänä asetus päällä),

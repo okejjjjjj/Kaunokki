@@ -5,8 +5,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.Locale
+import fi.kaunokki.v2.R
 
 class KaunokkiStore(context: Context) {
+
+    init {
+        KaunokkiStrings.init(context)
+    }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -61,8 +67,17 @@ class KaunokkiStore(context: Context) {
         } catch (_: Throwable) {
             return defaultTemplates()
         }
-        return result
+        return sortTemplates(result)
     }
+
+    private fun sortTemplates(list: List<ShiftTemplate>): List<ShiftTemplate> =
+        list.sortedWith(
+            compareBy<ShiftTemplate>(
+                { TimeFormatHelper.timeToMinutes(it.startTime, allow2400 = false) ?: Int.MAX_VALUE },
+                { TimeFormatHelper.timeToMinutes(it.endTime, allow2400 = true) ?: Int.MAX_VALUE },
+                { it.label.lowercase(Locale.ROOT) }
+            )
+        )
 
     fun addTemplate(label: String, startTime: String, endTime: String): ShiftTemplate {
         val list = getTemplates().toMutableList()
@@ -98,7 +113,7 @@ class KaunokkiStore(context: Context) {
 
     private fun saveTemplates(list: List<ShiftTemplate>) {
         val arr = JSONArray()
-        list.forEach { t ->
+        sortTemplates(list).forEach { t ->
             arr.put(
                 JSONObject().apply {
                     put("id", t.id)
@@ -112,9 +127,9 @@ class KaunokkiStore(context: Context) {
     }
 
     fun defaultTemplates(): List<ShiftTemplate> = listOf(
-        ShiftTemplate("default_morning", "Aamu", "07:00", "15:00"),
-        ShiftTemplate("default_day", "Päivä", "08:00", "16:00"),
-        ShiftTemplate("default_evening", "Ilta", "11:00", "17:00")
+        ShiftTemplate("default_morning", KaunokkiStrings.get(R.string.template_default_morning), "07:00", "15:00"),
+        ShiftTemplate("default_day", KaunokkiStrings.get(R.string.template_default_day), "08:00", "16:00"),
+        ShiftTemplate("default_evening", KaunokkiStrings.get(R.string.template_default_evening), "11:00", "17:00")
     )
 
     fun getBaseUrl(): String? = prefs.getString(KEY_BASE_URL, null)
@@ -164,6 +179,8 @@ class KaunokkiStore(context: Context) {
             .remove(KEY_LAST_NOTIF_PERMS)
             .remove(KEY_LAST_NOTIF_DISCUSSIONS)
             .remove(KEY_BG_CONSECUTIVE_FAILURES)
+            .remove(KEY_BG_AUTH_PAUSED)
+            .remove(KEY_BG_BACKOFF_UNTIL_MS)
             .remove(KEY_LAST_CONN_ERR_DATE)
             .remove(KEY_LAST_CONN_ERR_REASON)
             .apply()
@@ -347,6 +364,16 @@ class KaunokkiStore(context: Context) {
         prefs.edit().putInt(KEY_BG_CONSECUTIVE_FAILURES, count.coerceAtLeast(0)).apply()
     }
 
+    fun isBgAuthPaused(): Boolean = prefs.getBoolean(KEY_BG_AUTH_PAUSED, false)
+    fun saveBgAuthPaused(paused: Boolean) {
+        prefs.edit().putBoolean(KEY_BG_AUTH_PAUSED, paused).apply()
+    }
+
+    fun getBgBackoffUntilMs(): Long = prefs.getLong(KEY_BG_BACKOFF_UNTIL_MS, 0L)
+    fun saveBgBackoffUntilMs(epochMs: Long) {
+        prefs.edit().putLong(KEY_BG_BACKOFF_UNTIL_MS, epochMs.coerceAtLeast(0L)).apply()
+    }
+
     fun getLastConnErrNotifDate(): String = prefs.getString(KEY_LAST_CONN_ERR_DATE, "") ?: ""
     fun getLastConnErrNotifReason(): String = prefs.getString(KEY_LAST_CONN_ERR_REASON, "") ?: ""
     fun saveLastConnErrNotif(dateIso: String, reason: String) {
@@ -359,6 +386,8 @@ class KaunokkiStore(context: Context) {
     fun clearBgConnectionErrorState() {
         prefs.edit()
             .remove(KEY_BG_CONSECUTIVE_FAILURES)
+            .remove(KEY_BG_AUTH_PAUSED)
+            .remove(KEY_BG_BACKOFF_UNTIL_MS)
             .remove(KEY_LAST_CONN_ERR_DATE)
             .remove(KEY_LAST_CONN_ERR_REASON)
             .apply()
@@ -416,14 +445,6 @@ class KaunokkiStore(context: Context) {
         prefs.edit().putBoolean(KEY_MEAL_MENU_SHOW_ON_FREE, show).apply()
     }
 
-    fun getMealMenuPresetsJsonUrl(): String =
-        prefs.getString(KEY_MEAL_PRESETS_JSON_URL, MealMenuPresets.DEFAULT_REMOTE_PRESETS_URL)
-            ?: MealMenuPresets.DEFAULT_REMOTE_PRESETS_URL
-
-    fun saveMealMenuPresetsJsonUrl(url: String) {
-        prefs.edit().putString(KEY_MEAL_PRESETS_JSON_URL, url.trim()).apply()
-    }
-
     fun getMealMenuPresetsLastFetchMs(): Long = prefs.getLong(KEY_MEAL_PRESETS_LAST_FETCH_MS, 0L)
     fun saveMealMenuPresetsLastFetchMs(epochMs: Long) {
         prefs.edit().putLong(KEY_MEAL_PRESETS_LAST_FETCH_MS, epochMs).apply()
@@ -432,11 +453,6 @@ class KaunokkiStore(context: Context) {
     fun getMealMenuPresetsEtag(): String = prefs.getString(KEY_MEAL_PRESETS_ETAG, "") ?: ""
     fun saveMealMenuPresetsEtag(etag: String) {
         prefs.edit().putString(KEY_MEAL_PRESETS_ETAG, etag.trim()).apply()
-    }
-
-    fun getMealMenuPresetsUpdated(): String = prefs.getString(KEY_MEAL_PRESETS_UPDATED, "") ?: ""
-    fun saveMealMenuPresetsUpdated(updated: String) {
-        prefs.edit().putString(KEY_MEAL_PRESETS_UPDATED, updated.trim()).apply()
     }
 
     companion object {
@@ -482,15 +498,15 @@ class KaunokkiStore(context: Context) {
         private const val KEY_LAST_MISSING_NOTIF_COUNT = "last_missing_notif_count"
         private const val KEY_LAST_FINAL_LOCK_NOTIF_DATE = "last_final_lock_notif_date"
         private const val KEY_BG_CONSECUTIVE_FAILURES = "bg_consecutive_failures"
+        private const val KEY_BG_AUTH_PAUSED = "bg_auth_paused"
+        private const val KEY_BG_BACKOFF_UNTIL_MS = "bg_backoff_until_ms"
         private const val KEY_LAST_CONN_ERR_DATE = "last_conn_err_notif_date"
         private const val KEY_LAST_CONN_ERR_REASON = "last_conn_err_notif_reason"
         private const val KEY_MEAL_MENU_ENABLED = "meal_menu_enabled"
         private const val KEY_MEAL_MENU_CUSTOM_URL = "meal_menu_custom_url"
         private const val KEY_MEAL_MENU_OPTION_ID = "meal_menu_option_id"
         private const val KEY_MEAL_MENU_SHOW_ON_FREE = "meal_menu_show_on_free_days"
-        private const val KEY_MEAL_PRESETS_JSON_URL = "meal_menu_presets_json_url"
         private const val KEY_MEAL_PRESETS_LAST_FETCH_MS = "meal_menu_presets_last_fetch_ms"
         private const val KEY_MEAL_PRESETS_ETAG = "meal_menu_presets_etag"
-        private const val KEY_MEAL_PRESETS_UPDATED = "meal_menu_presets_updated"
     }
 }

@@ -11,6 +11,9 @@ import org.json.JSONTokener
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import android.content.ClipData
+import android.net.Uri
+import fi.kaunokki.v2.R
 
 object AttachmentHelper {
 
@@ -24,6 +27,22 @@ object AttachmentHelper {
         runCatching {
             File(context.applicationContext.cacheDir, SHARED_DIR_NAME).deleteRecursively()
         }
+    }
+
+    internal fun prepareTempShareFile(context: Context, fileName: String): File {
+        val appCtx = context.applicationContext
+        val sharedDir = File(appCtx.cacheDir, SHARED_DIR_NAME).apply { mkdirs() }
+        val cutoff = System.currentTimeMillis() - TEMP_TTL_MS
+        sharedDir.listFiles()?.forEach { old ->
+            if (old.lastModified() < cutoff) runCatching { old.deleteRecursively() }
+        }
+        val uniqueDir = File(sharedDir, UUID.randomUUID().toString().take(8)).apply { mkdirs() }
+        return File(uniqueDir, fileName)
+    }
+
+    internal fun shareFileUri(context: Context, file: File): Uri {
+        val appCtx = context.applicationContext
+        return FileProvider.getUriForFile(appCtx, "${appCtx.packageName}.fileprovider", file)
     }
 
     fun resolveMimeAndFileName(rawFileName: String, rawMimeType: String): Pair<String, String> {
@@ -105,28 +124,16 @@ object AttachmentHelper {
         runCatching {
             val decoded = decodeBase64Payload(rawPayload)
             if (decoded == null) {
-                mainHandler.post { onToast("Liitetiedostoa ei voitu purkaa") }
+                mainHandler.post { onToast(appCtx.getString(R.string.attachment_err_decode)) }
                 return
             }
             val (bytes, embeddedMime) = decoded
             val effectiveMimeInput = rawMimeType.ifBlank { embeddedMime }
             val (mimeType, fileName) = resolveMimeAndFileName(rawFileName, effectiveMimeInput)
 
-            val sharedDir = File(appCtx.cacheDir, SHARED_DIR_NAME).apply { mkdirs() }
-            val cutoff = System.currentTimeMillis() - TEMP_TTL_MS
-            sharedDir.listFiles()?.forEach { old ->
-                if (old.lastModified() < cutoff) runCatching { old.deleteRecursively() }
-            }
-
-            val uniqueDir = File(sharedDir, UUID.randomUUID().toString().take(8)).apply { mkdirs() }
-            val outFile = File(uniqueDir, fileName)
+            val outFile = prepareTempShareFile(appCtx, fileName)
             outFile.writeBytes(bytes)
-
-            val uri = FileProvider.getUriForFile(
-                appCtx,
-                "${appCtx.packageName}.fileprovider",
-                outFile
-            )
+            val uri = shareFileUri(appCtx, outFile)
 
             mainHandler.post {
                 val viewIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -142,21 +149,22 @@ object AttachmentHelper {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = mimeType
                         putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = ClipData.newRawUri(fileName, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    val chooser = Intent.createChooser(shareIntent, "Avaa tai jaa: $fileName").apply {
+                    val chooser = Intent.createChooser(shareIntent, appCtx.getString(R.string.attachment_open_or_share, fileName)).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     runCatching {
                         appCtx.startActivity(chooser)
                     }.onFailure {
-                        onToast("Laitteella ei ole sovellusta tiedostotyypille ($fileName)")
+                        onToast(appCtx.getString(R.string.attachment_err_no_app, fileName))
                     }
                 }
             }
         }.onFailure { err ->
             mainHandler.post {
-                onToast("Liitteen avaus epäonnistui: ${err.message ?: "tuntematon virhe"}")
+                onToast(appCtx.getString(R.string.attachment_err_open, err.message ?: appCtx.getString(R.string.error_unknown)))
             }
         }
     }

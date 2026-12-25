@@ -59,6 +59,12 @@ import fi.kaunokki.v2.ui.theme.LocalKaunokkiColors
 import fi.kaunokki.v2.ui.theme.resolveChildPalette
 import java.time.LocalDate
 import kotlin.math.abs
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.sp
+import fi.kaunokki.v2.data.DiffBarSegment
+import fi.kaunokki.v2.data.DiffSegmentKind
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -74,7 +80,8 @@ internal fun CalendarDayCard(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     dayMealMenu: DayMealMenu? = null,
-    onMealMenuClick: ((DayMealMenu) -> Unit)? = null
+    onMealMenuClick: ((DayMealMenu) -> Unit)? = null,
+    missingMealNotice: MissingMealNotice? = null
 ) {
     val kk = LocalKaunokkiColors.current
 
@@ -131,7 +138,7 @@ internal fun CalendarDayCard(
         else -> 1.dp
     }
     val density = LocalDensity.current
-    val defaultDateColWidthPx = remember(density) { with(density) { 70.dp.toPx() } }
+    val defaultDateColWidthPx = remember(density) { with(density) { 74.dp.toPx() } }
     var dateColWidthPx by remember(day.dateIso) { mutableFloatStateOf(defaultDateColWidthPx) }
 
     KaunokkiCard(
@@ -158,99 +165,25 @@ internal fun CalendarDayCard(
                 .fillMaxWidth()
                 .drawBehind {
                     val stripePx = 3.5.dp.toPx()
-                    val dateColPx = dateColWidthPx
                     val isRtl = layoutDirection == LayoutDirection.Rtl
                     val stripeX = if (isRtl) size.width - stripePx else 0f
-                    val colX = if (isRtl) (size.width - stripePx - dateColPx).coerceAtLeast(0f) else stripePx
-                    val colEndX = (colX + dateColPx).coerceAtMost(size.width)
 
-                    // 1. Pohjasävy: menneessä koko kortti leftBg, muuten KaunokkiCardin pohja / TÄNÄÄN-liukuväri säilyy
+                    // Menneessä päivässä yhtenäinen pohja + viivoitus koko korttiin
                     if (isPastDay) {
                         drawRect(
                             color = leftBg,
                             topLeft = Offset(0f, 0f),
                             size = Size(size.width, size.height)
                         )
-                    } else if (useLockedStyle) {
-                        val fadeSpanPx = 28.dp.toPx()
-                        val softInsetPx = 4.dp.toPx()
-                        if (!isRtl) {
-                            val fadeEndX = (colEndX + fadeSpanPx).coerceAtMost(size.width)
-                            val span = (fadeEndX - colX).coerceAtLeast(1f)
-                            val solidEndFrac = ((colEndX - softInsetPx - colX) / span).coerceIn(0f, 1f)
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0f to leftBg,
-                                    solidEndFrac to leftBg,
-                                    1f to leftBg.copy(alpha = 0f),
-                                    startX = colX,
-                                    endX = fadeEndX
-                                ),
-                                topLeft = Offset(colX, 0f),
-                                size = Size(fadeEndX - colX, size.height)
-                            )
-                        } else {
-                            val fadeStartX = (colX - fadeSpanPx).coerceAtLeast(0f)
-                            val span = (colEndX - fadeStartX).coerceAtLeast(1f)
-                            val solidStartFrac = ((colX + softInsetPx - fadeStartX) / span).coerceIn(0f, 1f)
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0f to leftBg.copy(alpha = 0f),
-                                    solidStartFrac to leftBg,
-                                    1f to leftBg,
-                                    startX = fadeStartX,
-                                    endX = colEndX
-                                ),
-                                topLeft = Offset(fadeStartX, 0f),
-                                size = Size(colEndX - fadeStartX, size.height)
-                            )
-                        }
-                    }
-
-                    // 2. Viivoitus: menneessä koko kortissa, tulevassa lukitussa / tänään pvm-osiossa alfahäivytetyllä siveltimellä
-                    if (isPastDay) {
                         drawDiagonalHatch(
                             color = pastHatchColor,
                             stepPx = 15.dp.toPx(),
                             strokeWidthPx = 1.6.dp.toPx(),
                             cap = StrokeCap.Round
                         )
-                    } else if (useLockedStyle) {
-                        val hatchFadePx = 26.dp.toPx()
-                        val softInsetPx = 4.dp.toPx()
-                        val hatchStartX = if (!isRtl) colX else (colX - hatchFadePx).coerceAtLeast(0f)
-                        val hatchEndX = if (!isRtl) (colEndX + hatchFadePx).coerceAtMost(size.width) else colEndX
-                        val span = (hatchEndX - hatchStartX).coerceAtLeast(1f)
-                        val hatchBrush = if (!isRtl) {
-                            val solidEndFrac = ((colEndX - softInsetPx - hatchStartX) / span).coerceIn(0f, 1f)
-                            Brush.horizontalGradient(
-                                0f to lockHatchColor,
-                                solidEndFrac to lockHatchColor,
-                                1f to lockHatchColor.copy(alpha = 0f),
-                                startX = hatchStartX,
-                                endX = hatchEndX
-                            )
-                        } else {
-                            val solidStartFrac = ((colX + softInsetPx - hatchStartX) / span).coerceIn(0f, 1f)
-                            Brush.horizontalGradient(
-                                0f to lockHatchColor.copy(alpha = 0f),
-                                solidStartFrac to lockHatchColor,
-                                1f to lockHatchColor,
-                                startX = hatchStartX,
-                                endX = hatchEndX
-                            )
-                        }
-                        drawDiagonalHatch(
-                            brush = hatchBrush,
-                            stepPx = 11.dp.toPx(),
-                            strokeWidthPx = 1.5.dp.toPx(),
-                            startX = hatchStartX,
-                            endX = hatchEndX,
-                            cap = StrokeCap.Round
-                        )
                     }
 
-                    // 3. Vasen korostusraita
+                    // Vasen korostusraita jatkuu katkeamatta ylärivin ja ruokalistaraidan yli
                     if (accentStripeColor != Color.Transparent) {
                         drawRect(
                             color = accentStripeColor,
@@ -260,113 +193,201 @@ internal fun CalendarDayCard(
                     }
                 }
         ) {
-            if (!day.canEdit) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Yläosa: lukitun/tämän päivän vasen sävy + vinoviivoitus rajataan tähän,
+                // jolloin alapuolinen ruokalistaraita jatkuu puhtaana kortin omalla taustavärillä.
                 Box(
                     modifier = Modifier
-                        .matchParentSize()
-                        .padding(end = 18.dp),
-                    contentAlignment = Alignment.CenterEnd
+                        .fillMaxWidth()
+                        .drawBehind {
+                            if (!isPastDay && useLockedStyle) {
+                                val stripePx = 3.5.dp.toPx()
+                                val dateColPx = dateColWidthPx
+                                val isRtl = layoutDirection == LayoutDirection.Rtl
+                                val colX = if (isRtl) (size.width - stripePx - dateColPx).coerceAtLeast(0f) else stripePx
+                                val colEndX = (colX + dateColPx).coerceAtMost(size.width)
+
+                                val fadeSpanPx = 28.dp.toPx()
+                                val softInsetPx = 4.dp.toPx()
+                                if (!isRtl) {
+                                    val fadeEndX = (colEndX + fadeSpanPx).coerceAtMost(size.width)
+                                    val span = (fadeEndX - colX).coerceAtLeast(1f)
+                                    val solidEndFrac = ((colEndX - softInsetPx - colX) / span).coerceIn(0f, 1f)
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            0f to leftBg,
+                                            solidEndFrac to leftBg,
+                                            1f to leftBg.copy(alpha = 0f),
+                                            startX = colX,
+                                            endX = fadeEndX
+                                        ),
+                                        topLeft = Offset(colX, 0f),
+                                        size = Size(fadeEndX - colX, size.height)
+                                    )
+                                } else {
+                                    val fadeStartX = (colX - fadeSpanPx).coerceAtLeast(0f)
+                                    val span = (colEndX - fadeStartX).coerceAtLeast(1f)
+                                    val solidStartFrac = ((colX + softInsetPx - fadeStartX) / span).coerceIn(0f, 1f)
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            0f to leftBg.copy(alpha = 0f),
+                                            solidStartFrac to leftBg,
+                                            1f to leftBg,
+                                            startX = fadeStartX,
+                                            endX = colEndX
+                                        ),
+                                        topLeft = Offset(fadeStartX, 0f),
+                                        size = Size(colEndX - fadeStartX, size.height)
+                                    )
+                                }
+
+                                val hatchFadePx = 26.dp.toPx()
+                                val hatchStartX = if (!isRtl) colX else (colX - hatchFadePx).coerceAtLeast(0f)
+                                val hatchEndX = if (!isRtl) (colEndX + hatchFadePx).coerceAtMost(size.width) else colEndX
+                                val hSpan = (hatchEndX - hatchStartX).coerceAtLeast(1f)
+                                val hatchBrush = if (!isRtl) {
+                                    val solidEndFrac = ((colEndX - softInsetPx - hatchStartX) / hSpan).coerceIn(0f, 1f)
+                                    Brush.horizontalGradient(
+                                        0f to lockHatchColor,
+                                        solidEndFrac to lockHatchColor,
+                                        1f to lockHatchColor.copy(alpha = 0f),
+                                        startX = hatchStartX,
+                                        endX = hatchEndX
+                                    )
+                                } else {
+                                    val solidStartFrac = ((colX + softInsetPx - hatchStartX) / hSpan).coerceIn(0f, 1f)
+                                    Brush.horizontalGradient(
+                                        0f to lockHatchColor.copy(alpha = 0f),
+                                        solidStartFrac to lockHatchColor,
+                                        1f to lockHatchColor,
+                                        startX = hatchStartX,
+                                        endX = hatchEndX
+                                    )
+                                }
+                                drawDiagonalHatch(
+                                    brush = hatchBrush,
+                                    stepPx = 11.dp.toPx(),
+                                    strokeWidthPx = 1.5.dp.toPx(),
+                                    startX = hatchStartX,
+                                    endX = hatchEndX,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
                 ) {
-                    Icon(
-                        imageVector = KaunokkiIcons.Lock,
-                        contentDescription = null,
-                        tint = lockWatermarkColor,
-                        modifier = Modifier.size(64.dp)
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-            Spacer(Modifier.width(3.5.dp))
-
-            Column(
-                modifier = Modifier
-                    .widthIn(min = 70.dp)
-                    .onSizeChanged { dateColWidthPx = it.width.toFloat() }
-                    .padding(vertical = 12.dp, horizontal = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = day.dayMonthShort,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (day.canEdit) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = day.weekdayShort,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isToday || day.isWeekend) FontWeight.Bold else FontWeight.Medium,
-                    color = weekdayColor
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                val multiChildMode = showAllChildren && day.childEntries.size > 1
-                val showChildBadge = !multiChildMode && !childBadge.isNullOrBlank() && (day.hasCareTime || day.isSick || day.isAbsent || day.isCompDay)
-                if (isToday || day.holidayName != null || day.onVacation || showChildBadge) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (isToday) {
-                            KaunokkiBadge(
-                                text = "TÄNÄÄN",
-                                containerColor = kk.accentTeal.container,
-                                contentColor = kk.accentTeal.content,
-                                borderColor = kk.accentTeal.border,
-                                cornerRadius = KaunokkiDimens.ChipRadius,
-                                horizontalPadding = 7.dp,
-                                verticalPadding = 2.dp
-                            )
-                        }
-                        if (day.holidayName != null) {
-                            KaunokkiBadge(
-                                text = day.holidayName,
-                                containerColor = kk.holidayContainer,
-                                contentColor = kk.holidayOnContainer,
-                                cornerRadius = KaunokkiDimens.ChipRadius,
-                                horizontalPadding = 8.dp,
-                                verticalPadding = 2.dp
-                            )
-                        }
-                        if (day.onVacation) {
-                            KaunokkiBadge(
-                                text = "Loma-aika",
-                                containerColor = kk.vacationContainer,
-                                contentColor = kk.vacationOnContainer,
-                                cornerRadius = KaunokkiDimens.ChipRadius,
-                                horizontalPadding = 8.dp,
-                                verticalPadding = 2.dp
-                            )
-                        }
-                        val badgeText = childBadge
-                        if (showChildBadge && !badgeText.isNullOrBlank()) {
-                            KaunokkiBadge(
-                                text = badgeText,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Normal,
-                                horizontalPadding = 8.dp,
-                                verticalPadding = 2.dp
+                    if (!day.canEdit) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .padding(end = 14.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Icon(
+                                imageVector = KaunokkiIcons.Lock,
+                                contentDescription = null,
+                                tint = lockWatermarkColor,
+                                modifier = Modifier.size(48.dp)
                             )
                         }
                     }
-                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Spacer(Modifier.width(3.5.dp))
+
+                        Column(
+                            modifier = Modifier
+                                .widthIn(min = 74.dp)
+                                .onSizeChanged { dateColWidthPx = it.width.toFloat() }
+                                .padding(vertical = 7.dp, horizontal = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+                        ) {
+                            Text(
+                                text = day.dayMonthShort,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (day.canEdit) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = day.weekdayShort,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isToday || day.isWeekend) FontWeight.Bold else FontWeight.Medium,
+                                color = weekdayColor
+                            )
+                            if (day.onVacation) {
+                                KaunokkiBadge(
+                                    text = stringResource(R.string.day_vacation_short),
+                                    containerColor = kk.vacationContainer,
+                                    contentColor = kk.vacationOnContainer,
+                                    textStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                                    cornerRadius = 5.dp,
+                                    horizontalPadding = 5.dp,
+                                    verticalPadding = 1.dp
+                                )
+                            }
+                            if (isToday) {
+                                KaunokkiBadge(
+                                    text = stringResource(R.string.day_today_badge),
+                                    containerColor = kk.accentTeal.container,
+                                    contentColor = kk.accentTeal.content,
+                                    borderColor = kk.accentTeal.border,
+                                    textStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                                    cornerRadius = 5.dp,
+                                    horizontalPadding = 5.dp,
+                                    verticalPadding = 1.dp
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            val multiChildMode = showAllChildren && day.childEntries.size > 1
+                            val showChildBadge = !multiChildMode && !childBadge.isNullOrBlank() && (day.hasCareTime || day.isSick || day.isAbsent || day.isCompDay)
+                            val mergeStatusWithBadges = !multiChildMode && (day.isSick || day.isAbsent || (!day.hasCareTime && day.isCompDay))
+                            val renderMetaBadges: @Composable () -> Unit = {
+                                if (day.holidayName != null) {
+                                    KaunokkiBadge(
+                                        text = day.holidayName,
+                                        containerColor = kk.holidayContainer,
+                                        contentColor = kk.holidayOnContainer,
+                                        cornerRadius = KaunokkiDimens.ChipRadius,
+                                        horizontalPadding = 7.dp,
+                                        verticalPadding = 2.dp
+                                    )
+                                }
+                                val badgeText = childBadge
+                                if (showChildBadge && !badgeText.isNullOrBlank()) {
+                                    KaunokkiBadge(
+                                        text = badgeText,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Normal,
+                                        horizontalPadding = 7.dp,
+                                        verticalPadding = 2.dp
+                                    )
+                                }
+                            }
+                            if (!mergeStatusWithBadges && (day.holidayName != null || showChildBadge)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    renderMetaBadges()
+                                }
+                            }
 
                 if (multiChildMode) {
                     if (day.childEntries.size == 2) {
                         val entry0 = day.childEntries[0]
                         val entry1 = day.childEntries[1]
-                        val name0 = children.firstOrNull { it.id == entry0.childId }?.displayName ?: "Lapsi 1"
-                        val name1 = children.firstOrNull { it.id == entry1.childId }?.displayName ?: "Lapsi 2"
+                        val name0 = children.firstOrNull { it.id == entry0.childId }?.displayName ?: stringResource(R.string.label_child_numbered, 1)
+                        val name1 = children.firstOrNull { it.id == entry1.childId }?.displayName ?: stringResource(R.string.label_child_numbered, 2)
                         val pal0 = resolveChildPalette(entry0.childId, 0, children, childPalettes)
                         val pal1 = resolveChildPalette(entry1.childId, 1, children, childPalettes)
 
@@ -390,21 +411,29 @@ internal fun CalendarDayCard(
                                         topPalette = pal0,
                                         bottomIntervals = ivs1,
                                         bottomPalette = pal1,
-                                        muted = !day.canEdit
+                                        muted = !day.canEdit,
+                                        topActualIn = entry0.actualIn,
+                                        topActualOut = entry0.actualOut,
+                                        bottomActualIn = entry1.actualIn,
+                                        bottomActualOut = entry1.actualOut
                                     )
                                 }
                                 showBar0 -> {
                                     CareTimeTimelineBar(
                                         intervals = ivs0,
                                         muted = !day.canEdit,
-                                        palette = pal0
+                                        palette = pal0,
+                                        actualIn = entry0.actualIn,
+                                        actualOut = entry0.actualOut
                                     )
                                 }
                                 showBar1 -> {
                                     CareTimeTimelineBar(
                                         intervals = ivs1,
                                         muted = !day.canEdit,
-                                        palette = pal1
+                                        palette = pal1,
+                                        actualIn = entry1.actualIn,
+                                        actualOut = entry1.actualOut
                                     )
                                 }
                                 else -> {
@@ -429,7 +458,7 @@ internal fun CalendarDayCard(
                                 if (idx > 0) {
                                     HorizontalDivider(color = kk.subtleBorder.copy(alpha = 0.6f))
                                 }
-                                val childName = children.firstOrNull { it.id == entry.childId }?.displayName ?: "Lapsi ${idx + 1}"
+                                val childName = children.firstOrNull { it.id == entry.childId }?.displayName ?: stringResource(R.string.label_child_numbered, idx + 1)
                                 val palette = resolveChildPalette(entry.childId, idx, children, childPalettes)
                                 MultiChildDayEntryRow(
                                     childName = childName,
@@ -444,38 +473,50 @@ internal fun CalendarDayCard(
                     }
                 } else when {
                     day.isSick -> {
-                        KaunokkiBadge(
-                            text = "Sairas",
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            horizontalPadding = 12.dp,
-                            verticalPadding = 4.dp
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            KaunokkiBadge(
+                                text = stringResource(R.string.day_status_sick),
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                horizontalPadding = 11.dp,
+                                verticalPadding = 3.dp
+                            )
+                            renderMetaBadges()
+                        }
                         if (day.hasCareTime) {
                             Text(
-                                text = "Alkuperäinen varaus ${day.careStart} – ${day.careEnd}",
+                                text = stringResource(R.string.day_original_reservation, day.careStart.orEmpty(), day.careEnd.orEmpty()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     day.isAbsent -> {
-                        KaunokkiBadge(
-                            text = "Poissa / Vapaa",
-                            containerColor = kk.warnContainer,
-                            contentColor = kk.warnOnContainer,
-                            borderColor = kk.warnBorder,
-                            borderWidth = 0.9.dp,
-                            leadingIcon = KaunokkiIcons.BeachAccess,
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            horizontalPadding = 11.dp,
-                            verticalPadding = 4.dp
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            KaunokkiBadge(
+                                text = stringResource(R.string.day_status_absent_free),
+                                containerColor = kk.warnContainer,
+                                contentColor = kk.warnOnContainer,
+                                borderColor = kk.warnBorder,
+                                borderWidth = 0.9.dp,
+                                leadingIcon = KaunokkiIcons.BeachAccess,
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 3.dp
+                            )
+                            renderMetaBadges()
+                        }
                         if (day.hasCareTime) {
                             Text(
-                                text = "Alkuperäinen varaus ${day.careStart} – ${day.careEnd}",
+                                text = stringResource(R.string.day_original_reservation, day.careStart.orEmpty(), day.careEnd.orEmpty()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -483,6 +524,7 @@ internal fun CalendarDayCard(
                     }
                     day.hasCareTime -> {
                         val dayIvs = day.effectiveCareIntervals
+                        val hasActual = !day.actualIn.isNullOrBlank() || !day.actualOut.isNullOrBlank()
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -496,12 +538,12 @@ internal fun CalendarDayCard(
                                     imageVector = KaunokkiIcons.Clock,
                                     contentDescription = null,
                                     tint = if (day.canEdit) kk.accentTeal.content else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(5.dp))
                                 if (dayIvs.size <= 1) {
                                     Text(
-                                        text = "${day.careStart} – ${day.careEnd}",
+                                        text = "${day.careStart}–${day.careEnd}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -510,7 +552,7 @@ internal fun CalendarDayCard(
                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         dayIvs.forEach { iv ->
                                             Text(
-                                                text = "${iv.start} – ${iv.end}",
+                                                text = "${iv.start}–${iv.end}",
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
@@ -525,29 +567,67 @@ internal fun CalendarDayCard(
                                     text = TimeFormatHelper.formatHoursMinutes(durationMinutes),
                                     containerColor = kk.accentTeal.container,
                                     contentColor = kk.accentTeal.content,
-                                    borderColor = kk.accentTeal.border
+                                    borderColor = kk.accentTeal.border,
+                                    verticalPadding = 2.dp
                                 )
                             }
                         }
-                        if (dayIvs.isNotEmpty()) {
-                            CareTimeTimelineBar(intervals = dayIvs, muted = !day.canEdit)
+                        if (dayIvs.isNotEmpty() && !hasActual) {
+                            CareTimeTimelineBar(
+                                intervals = dayIvs,
+                                muted = !day.canEdit,
+                                barHeight = 6.dp
+                            )
+                        } else if (dayIvs.isNotEmpty()) {
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val showFullRange = maxWidth >= 255.dp
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CareTimeTimelineBar(
+                                        intervals = dayIvs,
+                                        muted = !day.canEdit,
+                                        barHeight = 7.dp,
+                                        actualIn = day.actualIn,
+                                        actualOut = day.actualOut,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ActualCompactBadge(
+                                        actualIn = day.actualIn,
+                                        actualOut = day.actualOut,
+                                        actualMinutes = day.actualMinutes,
+                                        reservedMinutes = durationMinutes,
+                                        showTimeRange = showFullRange
+                                    )
+                                }
+                            }
+                        } else if (hasActual) {
+                            ActualCompactBadge(
+                                actualIn = day.actualIn,
+                                actualOut = day.actualOut,
+                                actualMinutes = day.actualMinutes,
+                                reservedMinutes = durationMinutes,
+                                showTimeRange = true
+                            )
                         }
-                        ActualVsReservedRow(
-                            actualIn = day.actualIn,
-                            actualOut = day.actualOut,
-                            actualMinutes = day.actualMinutes,
-                            reservedMinutes = durationMinutes
-                        )
                     }
                     day.isCompDay -> {
-                        KaunokkiBadge(
-                            text = "Hyvityspäivä",
-                            containerColor = kk.compDayContainer,
-                            contentColor = kk.compDayOnContainer,
-                            textStyle = MaterialTheme.typography.labelMedium,
-                            horizontalPadding = 12.dp,
-                            verticalPadding = 4.dp
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            renderMetaBadges()
+                            KaunokkiBadge(
+                                text = stringResource(R.string.day_status_comp_day),
+                                containerColor = kk.compDayContainer,
+                                contentColor = kk.compDayOnContainer,
+                                textStyle = MaterialTheme.typography.labelMedium,
+                                horizontalPadding = 11.dp,
+                                verticalPadding = 3.dp
+                            )
+                        }
                     }
                     day.infoText.isNotBlank() && day.infoText != "Varaus/Toteuma" -> {
                         Text(
@@ -566,7 +646,7 @@ internal fun CalendarDayCard(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Tyhjä · napauta tai pidä pohjassa",
+                                text = stringResource(R.string.day_status_empty_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -575,17 +655,20 @@ internal fun CalendarDayCard(
                     else -> {
                         Text(
                             text = if (day.actualIn != null || day.actualOut != null) {
-                                "Toteuma ${day.actualIn ?: "?"} – ${day.actualOut ?: "?"}"
+                                stringResource(R.string.day_actual_range, day.actualIn ?: "?", day.actualOut ?: "?")
                             } else {
-                                "Ei hoitoaikaa"
+                                stringResource(R.string.day_status_no_care_time)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+                        }
+                    }
+                }
                 if (dayMealMenu != null && onMealMenuClick != null) {
-                    val activeMealIntervals = remember(day) {
+                    val activeMealIntervals = remember(day.childEntries, day.hasCareTime, day.isSick, day.isAbsent, day.effectiveCareIntervals) {
                         if (day.childEntries.isNotEmpty()) {
                             day.childEntries
                                 .filter { it.hasCareTime && !it.isSick && !it.isAbsent }
@@ -599,10 +682,18 @@ internal fun CalendarDayCard(
                     CalendarDayMealStrip(
                         mealMenu = dayMealMenu,
                         careIntervals = activeMealIntervals,
-                        onClick = { onMealMenuClick(dayMealMenu) }
+                        onClick = { onMealMenuClick(dayMealMenu) },
+                        modifier = Modifier.padding(start = 3.5.dp),
+                        containerColor = if (isPastDay) leftBg else MaterialTheme.colorScheme.surface.copy(alpha = if (kk.isDark) 0.24f else 0.40f),
+                        compactFullWidth = true
+                    )
+                } else if (missingMealNotice != null) {
+                    CalendarDayMissingMealStrip(
+                        notice = missingMealNotice,
+                        modifier = Modifier.padding(start = 3.5.dp),
+                        containerColor = if (isPastDay) leftBg else MaterialTheme.colorScheme.surface.copy(alpha = if (kk.isDark) 0.24f else 0.40f)
                     )
                 }
-            }
             }
         }
     }
@@ -643,7 +734,7 @@ private fun MultiChildDayEntryRow(
             when {
                 entry.isSick -> {
                     KaunokkiBadge(
-                        text = "Sairas",
+                        text = stringResource(R.string.day_status_sick),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         verticalPadding = 2.dp
@@ -651,7 +742,7 @@ private fun MultiChildDayEntryRow(
                 }
                 entry.isAbsent -> {
                     KaunokkiBadge(
-                        text = "Poissa / Vapaa",
+                        text = stringResource(R.string.day_status_absent_free),
                         containerColor = kk.warnContainer,
                         contentColor = kk.warnOnContainer,
                         borderColor = kk.warnBorder,
@@ -705,7 +796,7 @@ private fun MultiChildDayEntryRow(
                 }
                 entry.isCompDay -> {
                     KaunokkiBadge(
-                        text = "Hyvityspäivä",
+                        text = stringResource(R.string.day_status_comp_day),
                         containerColor = kk.compDayContainer,
                         contentColor = kk.compDayOnContainer,
                         verticalPadding = 2.dp
@@ -713,14 +804,14 @@ private fun MultiChildDayEntryRow(
                 }
                 canEdit && entry.isEmpty -> {
                     Text(
-                        text = "Tyhjä",
+                        text = stringResource(R.string.day_status_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 else -> {
                     Text(
-                        text = "Ei hoitoaikaa",
+                        text = stringResource(R.string.day_status_no_care_time),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -730,13 +821,13 @@ private fun MultiChildDayEntryRow(
 
         if ((entry.isSick || entry.isAbsent) && entry.hasCareTime) {
             Text(
-                text = "Alkuperäinen varaus ${entry.careStart} – ${entry.careEnd}",
+                text = stringResource(R.string.day_original_reservation, entry.careStart.orEmpty(), entry.careEnd.orEmpty()),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else if (entry.hasCareTime) {
             if (showTimelineBar && entryIvs.isNotEmpty()) {
-                CareTimeTimelineBar(intervals = entryIvs, muted = !canEdit, palette = palette, forceFullDayWindow = forceFullDayWindow)
+                CareTimeTimelineBar(intervals = entryIvs, muted = !canEdit, palette = palette, actualIn = entry.actualIn, actualOut = entry.actualOut, forceFullDayWindow = forceFullDayWindow)
             }
             ActualVsReservedRow(
                 actualIn = entry.actualIn,
@@ -748,6 +839,98 @@ private fun MultiChildDayEntryRow(
     }
 }
 
+private fun formatDiffMinutesLabel(diffMinutes: Int): String {
+    if (diffMinutes == 0) return "±0 min"
+    val a = abs(diffMinutes)
+    val h = a / 60
+    val m = a % 60
+    val mag = when {
+        h > 0 && m > 0 -> "$h h $m min"
+        h > 0 -> "$h h"
+        else -> "$m min"
+    }
+    return if (diffMinutes > 0) "+$mag" else "−$mag"
+}
+
+private data class ActualDiffVisual(
+    val hasBoth: Boolean,
+    val hasDiff: Boolean,
+    val diffLabel: String,
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color
+)
+
+@Composable
+private fun resolveActualDiffVisual(
+    actualIn: String?,
+    actualOut: String?,
+    actualMinutes: Int,
+    reservedMinutes: Int
+): ActualDiffVisual {
+    val kk = LocalKaunokkiColors.current
+    val hasBoth = !actualIn.isNullOrBlank() && !actualOut.isNullOrBlank()
+    val effectiveActualMinutes = when {
+        actualMinutes > 0 -> actualMinutes
+        hasBoth -> TimeFormatHelper.computeIntervalMinutes(actualIn, actualOut)
+        else -> 0
+    }
+    val hasDiff = effectiveActualMinutes > 0 && reservedMinutes > 0
+    val diffMinutes = if (hasDiff) effectiveActualMinutes - reservedMinutes else 0
+    val container = when {
+        hasDiff && diffMinutes > 0 -> kk.warnContainer
+        hasDiff && diffMinutes < 0 -> kk.accentEmerald.container
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val content = when {
+        hasDiff && diffMinutes > 0 -> kk.warnOnContainer
+        hasDiff && diffMinutes < 0 -> kk.accentEmerald.content
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val border = when {
+        hasDiff && diffMinutes > 0 -> kk.warnBorder
+        hasDiff && diffMinutes < 0 -> kk.accentEmerald.border
+        else -> kk.subtleBorder
+    }
+    return ActualDiffVisual(
+        hasBoth = hasBoth,
+        hasDiff = hasDiff,
+        diffLabel = if (hasDiff) formatDiffMinutesLabel(diffMinutes) else "",
+        containerColor = container,
+        contentColor = content,
+        borderColor = border
+    )
+}
+
+@Composable
+private fun ActualCompactBadge(
+    actualIn: String?,
+    actualOut: String?,
+    actualMinutes: Int,
+    reservedMinutes: Int,
+    showTimeRange: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (actualIn.isNullOrBlank() && actualOut.isNullOrBlank()) return
+    val vis = resolveActualDiffVisual(actualIn, actualOut, actualMinutes, reservedMinutes)
+    val badgeText = when {
+        vis.hasBoth && vis.hasDiff -> if (showTimeRange) "${actualIn}–${actualOut} · ${vis.diffLabel}" else vis.diffLabel
+        vis.hasBoth -> "${actualIn}–${actualOut}"
+        !actualIn.isNullOrBlank() -> stringResource(R.string.day_actual_in, actualIn.orEmpty())
+        else -> stringResource(R.string.day_actual_out, actualOut ?: "")
+    }
+    KaunokkiBadge(
+        text = badgeText,
+        containerColor = vis.containerColor,
+        contentColor = vis.contentColor,
+        borderColor = vis.borderColor,
+        textStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 11.sp),
+        horizontalPadding = 6.dp,
+        verticalPadding = 1.dp,
+        modifier = modifier
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActualVsReservedRow(
@@ -757,60 +940,26 @@ private fun ActualVsReservedRow(
     reservedMinutes: Int
 ) {
     if (actualIn.isNullOrBlank() && actualOut.isNullOrBlank()) return
-    val kk = LocalKaunokkiColors.current
-    val effectiveActualMinutes = if (actualMinutes > 0) {
-        actualMinutes
-    } else {
-        TimeFormatHelper.computeIntervalMinutes(actualIn, actualOut)
-    }
-    val hasDiff = effectiveActualMinutes > 0 && reservedMinutes > 0
-    val diffMinutes = if (hasDiff) effectiveActualMinutes - reservedMinutes else 0
+    val vis = resolveActualDiffVisual(actualIn, actualOut, actualMinutes, reservedMinutes)
 
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = "Toteuma ${actualIn ?: "?"} – ${actualOut ?: "?"}",
-            style = MaterialTheme.typography.labelSmall,
+            text = stringResource(R.string.day_actual_range, actualIn ?: "?", actualOut ?: "?"),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterVertically)
         )
-        if (hasDiff) {
-            val diffLabel = if (diffMinutes == 0) {
-                "±0 min"
-            } else {
-                val a = abs(diffMinutes)
-                val h = a / 60
-                val m = a % 60
-                val mag = when {
-                    h > 0 && m > 0 -> "$h h $m min"
-                    h > 0 -> "$h h"
-                    else -> "$m min"
-                }
-                if (diffMinutes > 0) "+$mag" else "−$mag"
-            }
-            val bg = when {
-                diffMinutes > 0 -> kk.warnContainer
-                diffMinutes < 0 -> kk.accentEmerald.container
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
-            val fg = when {
-                diffMinutes > 0 -> kk.warnOnContainer
-                diffMinutes < 0 -> kk.accentEmerald.content
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            val border = when {
-                diffMinutes > 0 -> kk.warnBorder
-                diffMinutes < 0 -> kk.accentEmerald.border
-                else -> kk.subtleBorder
-            }
+        if (vis.hasDiff) {
             KaunokkiBadge(
-                text = diffLabel,
-                containerColor = bg,
-                contentColor = fg,
-                borderColor = border,
-                horizontalPadding = 7.dp,
+                text = vis.diffLabel,
+                containerColor = vis.containerColor,
+                contentColor = vis.contentColor,
+                borderColor = vis.borderColor,
+                textStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 11.sp),
+                horizontalPadding = 6.dp,
                 verticalPadding = 1.dp,
                 modifier = Modifier.align(Alignment.CenterVertically)
             )
@@ -824,7 +973,11 @@ private fun PairedCareTimeTimelineBar(
     topPalette: AccentPalette,
     bottomIntervals: List<CareTimeInterval>,
     bottomPalette: AccentPalette,
-    muted: Boolean
+    muted: Boolean,
+    topActualIn: String? = null,
+    topActualOut: String? = null,
+    bottomActualIn: String? = null,
+    bottomActualOut: String? = null
 ) {
     val kk = LocalKaunokkiColors.current
     val bothDaytime = TimeFormatHelper.areIntervalsDaytime(topIntervals) &&
@@ -845,7 +998,9 @@ private fun PairedCareTimeTimelineBar(
             barHeight = 6.dp,
             trackShape = RoundedCornerShape(0.dp),
             fillShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
-            forceFullDayWindow = forceFullDay
+            forceFullDayWindow = forceFullDay,
+            actualIn = topActualIn,
+            actualOut = topActualOut
         )
         CareTimeTimelineBar(
             intervals = bottomIntervals,
@@ -854,7 +1009,9 @@ private fun PairedCareTimeTimelineBar(
             barHeight = 6.dp,
             trackShape = RoundedCornerShape(0.dp),
             fillShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
-            forceFullDayWindow = forceFullDay
+            forceFullDayWindow = forceFullDay,
+            actualIn = bottomActualIn,
+            actualOut = bottomActualOut
         )
     }
 }
@@ -867,7 +1024,10 @@ private fun CareTimeTimelineBar(
     barHeight: Dp = 7.dp,
     trackShape: RoundedCornerShape = RoundedCornerShape(KaunokkiDimens.PillRadius),
     fillShape: RoundedCornerShape = RoundedCornerShape(KaunokkiDimens.PillRadius),
-    forceFullDayWindow: Boolean = false
+    forceFullDayWindow: Boolean = false,
+    actualIn: String? = null,
+    actualOut: String? = null,
+    modifier: Modifier = Modifier
 ) {
     val kk = LocalKaunokkiColors.current
     val isTeal = palette == null || palette == kk.accentTeal
@@ -877,10 +1037,91 @@ private fun CareTimeTimelineBar(
     val mutedAlpha = kk.mutedBarAlpha
     val fillStart = if (muted) baseStart.copy(alpha = mutedAlpha) else baseStart
     val fillEnd = baseEnd.copy(alpha = if (muted) baseEndAlpha * mutedAlpha else baseEndAlpha)
-    val segments = TimeFormatHelper.computeBarSegmentsForIntervals(intervals, forceFullDayWindow, minFillFrac = 0.06f)
+    val extraColor = MaterialTheme.colorScheme.tertiary.let { if (muted) it.copy(alpha = 0.90f) else it }
+    val unusedBgColor = kk.accentEmerald.content.copy(alpha = if (kk.isDark) 0.28f else 0.24f)
+    val unusedHatchColor = kk.accentEmerald.content.copy(alpha = if (kk.isDark) 0.72f else 0.65f)
 
+    val diffSegments: List<DiffBarSegment> = remember(intervals, actualIn, actualOut, forceFullDayWindow) {
+        TimeFormatHelper.computeDiffBarSegments(
+            reservedIntervals = intervals,
+            actualIn = actualIn,
+            actualOut = actualOut,
+            forceFullDayWindow = forceFullDayWindow
+        )
+    }
+
+    if (diffSegments.isNotEmpty()) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .clip(trackShape)
+                .background(kk.careBarTrack)
+        ) {
+            diffSegments.forEachIndexed { idx, seg ->
+                if (seg.kind == DiffSegmentKind.EMPTY) {
+                    Spacer(modifier = Modifier.weight(seg.weight))
+                } else {
+                    val roundLeft = idx == 0 || diffSegments[idx - 1].kind == DiffSegmentKind.EMPTY
+                    val roundRight = idx == diffSegments.lastIndex || diffSegments[idx + 1].kind == DiffSegmentKind.EMPTY
+                    val segShape = if (roundLeft && roundRight) {
+                        fillShape
+                    } else if (roundLeft) {
+                        RoundedCornerShape(topStart = KaunokkiDimens.PillRadius, bottomStart = KaunokkiDimens.PillRadius)
+                    } else if (roundRight) {
+                        RoundedCornerShape(topEnd = KaunokkiDimens.PillRadius, bottomEnd = KaunokkiDimens.PillRadius)
+                    } else {
+                        RoundedCornerShape(0.dp)
+                    }
+                    when (seg.kind) {
+                        DiffSegmentKind.OVERLAP -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(seg.weight)
+                                    .fillMaxHeight()
+                                    .clip(segShape)
+                                    .background(Brush.horizontalGradient(listOf(fillStart, fillEnd)))
+                            )
+                        }
+                        DiffSegmentKind.EXTRA -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(seg.weight)
+                                    .fillMaxHeight()
+                                    .clip(segShape)
+                                    .background(extraColor)
+                            )
+                        }
+                        DiffSegmentKind.UNUSED -> {
+                            Box(
+                                modifier = Modifier
+                                    .weight(seg.weight)
+                                    .fillMaxHeight()
+                                    .clip(segShape)
+                                    .background(unusedBgColor)
+                                    .drawBehind {
+                                        drawDiagonalHatch(
+                                            color = unusedHatchColor,
+                                            stepPx = 4.5.dp.toPx(),
+                                            strokeWidthPx = 1.dp.toPx(),
+                                            cap = StrokeCap.Butt
+                                        )
+                                    }
+                            )
+                        }
+                        DiffSegmentKind.EMPTY -> Unit
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val segments = remember(intervals, forceFullDayWindow) {
+        TimeFormatHelper.computeBarSegmentsForIntervals(intervals, forceFullDayWindow, minFillFrac = 0.06f)
+    }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(barHeight)
             .clip(trackShape)

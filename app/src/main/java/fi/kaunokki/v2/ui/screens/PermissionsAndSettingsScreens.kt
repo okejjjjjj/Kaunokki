@@ -63,6 +63,23 @@ import fi.kaunokki.v2.ui.theme.kaunokkiSwitchColors
 import fi.kaunokki.v2.ui.theme.KaunokkiIcons
 import fi.kaunokki.v2.ui.theme.LocalKaunokkiColors
 import fi.kaunokki.v2.ui.theme.SubScreenTopBar
+import android.widget.Toast
+import fi.kaunokki.v2.data.KaunokkiLinks
+import androidx.compose.foundation.layout.widthIn
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import fi.kaunokki.v2.ui.theme.KaunokkiBanner
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,7 +87,8 @@ internal fun PermissionsSubScreen(
     state: KaunokkiUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenBrowser: () -> Unit
+    onOpenBrowser: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val bundle = state.permissionsBundle
 
@@ -79,7 +97,7 @@ internal fun PermissionsSubScreen(
             .fillMaxSize()
             .kaunokkiScreenBackdrop()
     ) {
-        SubScreenTopBar("Luvat ja suostumukset", onBack, onRefresh, onOpenBrowser)
+        SubScreenTopBar(stringResource(R.string.hub_permissions_title), onBack, onRefresh, onOpenBrowser, onOpenSettings = onOpenSettings)
         if (state.permissionsLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
         PullToRefreshBox(
@@ -91,8 +109,8 @@ internal fun PermissionsSubScreen(
         ) {
             if (bundle.isEmpty && !state.permissionsLoading) {
             EmptyStateBox(
-                message = "Lupakysymyksiä ei näy tai latauksessa tuli virhe. Tarkista ja muokkaa luvat verkkosivuilta selaimessa.",
-                actionLabel = "Avaa selaimessa",
+                message = stringResource(R.string.permissions_empty_message),
+                actionLabel = stringResource(R.string.action_open_in_browser),
                 onAction = onOpenBrowser
             )
         } else {
@@ -121,7 +139,11 @@ internal fun PermissionsSubScreen(
                 bundle.childSections.forEach { sec ->
                     item(key = "perm_child_hdr_${sec.childId}") {
                         Text(
-                            text = if (bundle.childSections.size > 1) "Lapsen luvat · ${sec.childName}" else "Lapsen luvat",
+                            text = if (bundle.childSections.size > 1) {
+                                stringResource(R.string.permissions_child_header_named, sec.childName)
+                            } else {
+                                stringResource(R.string.permissions_child_header)
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -136,7 +158,7 @@ internal fun PermissionsSubScreen(
                 if (bundle.parentQuestions.isNotEmpty()) {
                     item(key = "perm_parent_hdr") {
                         Text(
-                            text = "Huoltajan luvat",
+                            text = stringResource(R.string.permissions_parent_header),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -156,7 +178,7 @@ internal fun PermissionsSubScreen(
                     ) {
                         Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Muokkaa lupia selaimessa")
+                        Text(stringResource(R.string.permissions_edit_in_browser))
                     }
                 }
             }
@@ -172,9 +194,9 @@ private fun PermissionQuestionCard(
 ) {
     val kk = LocalKaunokkiColors.current
     val statusText = when (answerStatus) {
-        true -> "Hyväksytty"
-        false -> "Ei sallittu"
-        null -> "Vastaamatta"
+        true -> stringResource(R.string.permissions_status_approved)
+        false -> stringResource(R.string.permissions_status_denied)
+        null -> stringResource(R.string.permissions_status_unanswered)
     }
     val badgeBg = when (answerStatus) {
         true -> MaterialTheme.colorScheme.primaryContainer
@@ -227,14 +249,25 @@ internal fun SettingsSubScreen(
     onMealMenuOptionChange: (String) -> Unit = {},
     onMealMenuShowOnFreeDaysChange: (Boolean) -> Unit = {},
     onRefreshMealMenu: () -> Unit = {},
-    onMealMenuPresetsJsonUrlChange: (String) -> Unit = {},
-    onRefreshMealMenuPresets: () -> Unit = {},
     onLogout: () -> Unit,
     onClearAllAppData: () -> Unit
 ) {
     val context = LocalContext.current
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearAll by remember { mutableStateOf(false) }
+    var systemNotifsEnabled by remember(context) {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
+    val lifecycleOwner = remember(context) { context.findLifecycleOwner() }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                systemNotifsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
     val versionLabel = remember(context) {
         runCatching {
             @Suppress("DEPRECATION")
@@ -249,27 +282,31 @@ internal fun SettingsSubScreen(
             .fillMaxSize()
             .kaunokkiScreenBackdrop()
     ) {
-        SubScreenTopBar("Asetukset", onBack)
+        SubScreenTopBar(stringResource(R.string.action_settings), onBack)
 
         LazyColumn(
             contentPadding = PaddingValues(start = KaunokkiDimens.ScreenHorizontalPadding, end = KaunokkiDimens.ScreenHorizontalPadding, top = 12.dp, bottom = KaunokkiDimens.ListBottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(max = 760.dp)
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
         ) {
             item(key = "settings_theme") {
                 KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Teema", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.settings_theme_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             listOf(
-                                ThemeMode.SYSTEM to "Järjestelmä",
-                                ThemeMode.LIGHT to "Vaalea",
-                                ThemeMode.DARK to "Tumma",
-                                ThemeMode.AMOLED to "AMOLED"
+                                ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
+                                ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
+                                ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
+                                ThemeMode.AMOLED to stringResource(R.string.settings_theme_amoled)
                             ).forEach { (mode, label) ->
                                 val isSel = state.themeMode == mode
                                 FilterChip(
@@ -293,24 +330,48 @@ internal fun SettingsSubScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Vuoropohjat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.settings_templates_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             TextButton(onClick = { onEditTemplate(null) }) {
                                 Icon(KaunokkiIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Uusi")
+                                Text(stringResource(R.string.action_new))
                             }
                         }
-                        state.templates.forEach { tpl ->
+                        val kk = LocalKaunokkiColors.current
+                        state.templates.forEachIndexed { idx, tpl ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = kk.subtleBorder.copy(alpha = 0.5f))
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onEditTemplate(tpl) }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(tpl.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("${tpl.startTime}–${tpl.endTime}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = tpl.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "${tpl.startTime}–${tpl.endTime}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Icon(
+                                        imageVector = KaunokkiIcons.ChevronRight,
+                                        contentDescription = stringResource(R.string.template_edit_title),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -318,21 +379,31 @@ internal fun SettingsSubScreen(
             }
 
             item(key = "settings_hour_limit") {
+                val fixedLimitOptions = remember(state.detectedMonthlyHourLimit) {
+                    listOf(84, 110, 140, 160).filter { it != state.detectedMonthlyHourLimit }
+                }
+                val presetValues = remember(fixedLimitOptions) { setOf(0) + fixedLimitOptions }
+                val isCustomLimitActive = state.monthlyHourLimit > 0 && state.monthlyHourLimit !in presetValues
+                var showCustomLimitInput by remember(isCustomLimitActive) { mutableStateOf(isCustomLimitActive) }
                 var customLimitText by remember(state.monthlyHourLimit) {
                     mutableStateOf(if (state.monthlyHourLimit > 0) state.monthlyHourLimit.toString() else "")
                 }
                 KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kuukauden tuntiraja", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.settings_hour_limit_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         val currentSrv = state.serverMonthSummaries[state.selectedSummaryMonth]
                         val isDayBasedContract = currentSrv != null && !currentSrv.isHourBased
                         Text(
                             text = when {
-                                isDayBasedContract -> "DaisyFamilyn sopimus on päiväperusteinen (${currentSrv?.serviceNeedType?.ifBlank { "päiväperusteinen" }}). Oma tuntiraja on käytettävissä vain seurantaan."
+                                isDayBasedContract -> stringResource(
+                                    R.string.settings_hour_limit_day_based_info,
+                                    currentSrv?.serviceNeedType?.ifBlank { stringResource(R.string.settings_hour_limit_day_based_fallback) }
+                                        ?: stringResource(R.string.settings_hour_limit_day_based_fallback)
+                                )
                                 state.detectedMonthlyHourLimit > 0 && state.monthlyHourLimit == 0 ->
-                                    "Haettu automaattisesti DaisyFamilystä: ${state.detectedMonthlyHourLimit} h/kk. Voit halutessasi asettaa oman rajan."
+                                    stringResource(R.string.settings_hour_limit_auto_info, state.detectedMonthlyHourLimit)
                                 else ->
-                                    "Näyttää kalenterissa kuukauden hoitotuntien kertymäpalkin ja varoittaa rajan lähestyessä."
+                                    stringResource(R.string.settings_hour_limit_default_info)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -343,36 +414,67 @@ internal fun SettingsSubScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(0 to (if (state.detectedMonthlyHourLimit > 0) "Automaattinen (${state.detectedMonthlyHourLimit} h)" else "Automaattinen"), 84 to "84 h", 110 to "110 h", 140 to "140 h", 160 to "160 h").forEach { (h, lbl) ->
-                                val isSel = state.monthlyHourLimit == h
+                            val autoLabel = if (state.detectedMonthlyHourLimit > 0) {
+                                stringResource(R.string.settings_hour_limit_auto_value, state.detectedMonthlyHourLimit)
+                            } else {
+                                stringResource(R.string.settings_hour_limit_auto)
+                            }
+                            val chips = listOf(0 to autoLabel) + fixedLimitOptions.map { it to "$it h" }
+                            chips.forEach { (h, lbl) ->
+                                val isSel = state.monthlyHourLimit == h && !showCustomLimitInput
                                 FilterChip(
                                     selected = isSel,
-                                    onClick = { onMonthlyHourLimitChange(h) },
+                                    onClick = {
+                                        showCustomLimitInput = false
+                                        onMonthlyHourLimitChange(h)
+                                    },
                                     label = { Text(lbl) },
                                     colors = kaunokkiFilterChipColors(),
                                     border = kaunokkiFilterChipBorder(isSel)
                                 )
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = customLimitText,
-                                onValueChange = { txt -> customLimitText = txt.filter { it.isDigit() }.take(3) },
-                                label = { Text("Oma raja (h/kk)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
-                                modifier = Modifier.weight(1f)
+                            val customChipSel = showCustomLimitInput || isCustomLimitActive
+                            FilterChip(
+                                selected = customChipSel,
+                                onClick = { showCustomLimitInput = !showCustomLimitInput },
+                                label = {
+                                    Text(
+                                        if (state.monthlyHourLimit > 0 && state.monthlyHourLimit !in presetValues) {
+                                            stringResource(R.string.settings_hour_limit_custom_value, state.monthlyHourLimit)
+                                        } else {
+                                            stringResource(R.string.settings_hour_limit_custom)
+                                        }
+                                    )
+                                },
+                                colors = kaunokkiFilterChipColors(),
+                                border = kaunokkiFilterChipBorder(customChipSel)
                             )
-                            Button(
-                                onClick = { onMonthlyHourLimitChange(customLimitText.toIntOrNull() ?: 0) },
-                                shape = RoundedCornerShape(KaunokkiDimens.FieldRadius)
+                        }
+                        if (showCustomLimitInput) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Aseta")
+                                OutlinedTextField(
+                                    value = customLimitText,
+                                    onValueChange = { txt -> customLimitText = txt.filter { it.isDigit() }.take(3) },
+                                    label = { Text(stringResource(R.string.settings_hour_limit_input_label)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        val parsed = customLimitText.toIntOrNull() ?: 0
+                                        onMonthlyHourLimitChange(parsed)
+                                        if (parsed in presetValues) showCustomLimitInput = false
+                                    },
+                                    shape = RoundedCornerShape(KaunokkiDimens.FieldRadius)
+                                ) {
+                                    Text(stringResource(R.string.action_set))
+                                }
                             }
                         }
                     }
@@ -382,12 +484,16 @@ internal fun SettingsSubScreen(
             item(key = "settings_calendar") {
                 KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Kalenteri & lukitus", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.settings_calendar_lock_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 
                         val autoWeekends = state.isOpenWeekend || state.isRoundTheClock
                         SettingsSwitchRow(
-                            title = "Huomioi viikonloput puuttuvissa",
-                            subtitle = if (autoWeekends) "Päiväkodin viikonloppuaukiolon mukaan päällä automaattisesti" else "Sisällytä la–su puuttuviin vuoroihin ja kalenterin muistutuksiin",
+                            title = stringResource(R.string.settings_include_weekends_title),
+                            subtitle = if (autoWeekends) {
+                                stringResource(R.string.settings_include_weekends_auto_sub)
+                            } else {
+                                stringResource(R.string.settings_include_weekends_manual_sub)
+                            },
                             checked = state.includeWeekendsOverride || autoWeekends,
                             enabled = !autoWeekends,
                             onCheckedChange = onWeekendsOverrideChange
@@ -400,7 +506,7 @@ internal fun SettingsSubScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Lukituskellonaika:", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_lock_cutoff_label), style = MaterialTheme.typography.bodySmall)
                             listOf(12 to "12:00", 18 to "18:00", 23 to "23:59").forEach { (h, lbl) ->
                                 val isSel = state.lockCutoffHour == h
                                 FilterChip(
@@ -425,42 +531,49 @@ internal fun SettingsSubScreen(
                 KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Päiväkodin ruokalista",
+                            text = stringResource(R.string.settings_meal_menu_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
 
                         SettingsSwitchRow(
-                            title = "Näytä hoitopäivän ruokalista",
-                            subtitle = "Näyttää hoitoajan pääruoat päiväkortissa ja koko päivän ateriat napauttamalla",
+                            title = stringResource(R.string.settings_meal_menu_enable_title),
+                            subtitle = stringResource(R.string.settings_meal_menu_enable_sub),
                             checked = state.mealMenuEnabled,
                             onCheckedChange = onMealMenuEnabledChange
                         )
 
                         if (state.mealMenuEnabled) {
-                            val sourceInfo = when {
-                                state.isDemoMode -> "Demotilan esimerkkiruokalista (paikallinen)"
-                                state.mealMenuCustomUrl.isNotBlank() -> "Käytössä oma ruokalistalinkki"
-                                preset != null -> "Automaattinen lähde: ${preset.municipalityName} (${preset.provider.name})"
-                                else -> "Kunnalle ei löytynyt ruokalistaa automaattisesti. Lisää oman päiväkodin tai kunnan Aromi- tai Jamix-linkki alle manuaalisesti."
+                            val mealStatusLine = when {
+                                state.isDemoMode -> stringResource(R.string.settings_meal_menu_demo_status)
+                                bundle != null && bundle.days.isNotEmpty() -> {
+                                    val titlePart = bundle.kitchenName.ifBlank { preset?.municipalityName.orEmpty() }
+                                    val providerPart = if (state.mealMenuCustomUrl.isNotBlank()) {
+                                        stringResource(R.string.settings_meal_menu_custom_provider)
+                                    } else {
+                                        preset?.provider?.name.orEmpty()
+                                    }
+                                    listOf(
+                                        titlePart,
+                                        bundle.selectedOptionLabel,
+                                        providerPart,
+                                        stringResource(R.string.settings_meal_menu_days_count, bundle.days.size)
+                                    ).filter { it.isNotBlank() }.joinToString(" · ")
+                                }
+                                state.mealMenuCustomUrl.isNotBlank() -> stringResource(R.string.settings_meal_menu_custom_active)
+                                preset != null -> stringResource(R.string.settings_meal_menu_auto_source, preset.municipalityName, preset.provider.name)
+                                else -> stringResource(R.string.settings_meal_menu_not_found_municipality)
                             }
                             Text(
-                                text = sourceInfo,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = mealStatusLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (bundle != null && bundle.days.isNotEmpty() && !state.isDemoMode) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
-
-                            if (bundle != null && bundle.days.isNotEmpty()) {
-                                val kitchenSummary = listOf(bundle.kitchenName, bundle.selectedOptionLabel)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" · ")
-                                Text(
-                                    text = "$kitchenSummary (${bundle.days.size} päivää ladattu)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
 
                             if (state.mealMenuLoading) {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -475,75 +588,116 @@ internal fun SettingsSubScreen(
                             }
 
                             if (bundle != null && bundle.availableOptions.size > 1) {
-                                Text("Ruokalistaryhmä:", style = MaterialTheme.typography.bodySmall)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    bundle.availableOptions.forEach { opt ->
-                                        val isSel = opt.id == (state.mealMenuOptionId.ifBlank { bundle.selectedOptionId })
-                                        FilterChip(
-                                            selected = isSel,
-                                            onClick = { onMealMenuOptionChange(opt.id) },
-                                            label = { Text(opt.label) },
-                                            colors = kaunokkiFilterChipColors(),
-                                            border = kaunokkiFilterChipBorder(isSel)
-                                        )
+                                Column {
+                                    Text(stringResource(R.string.settings_meal_menu_group_label), style = MaterialTheme.typography.bodySmall)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                                    ) {
+                                        bundle.availableOptions.forEach { opt ->
+                                            val isSel = opt.id == (state.mealMenuOptionId.ifBlank { bundle.selectedOptionId })
+                                            FilterChip(
+                                                selected = isSel,
+                                                onClick = { onMealMenuOptionChange(opt.id) },
+                                                label = { Text(opt.label) },
+                                                colors = kaunokkiFilterChipColors(),
+                                                border = kaunokkiFilterChipBorder(isSel)
+                                            )
+                                        }
                                     }
                                 }
                             }
 
-                            SettingsSwitchRow(
-                                title = "Näytä myös vapaapäivinä",
-                                subtitle = "Kun pois päältä, ruokalista näkyy vain hoitopäivien korteissa",
-                                checked = state.mealMenuShowOnFreeDays,
-                                onCheckedChange = onMealMenuShowOnFreeDaysChange
-                            )
-
-                            if (!state.isDemoMode) {
-                                OutlinedTextField(
-                                    value = customUrlText,
-                                    onValueChange = { customUrlText = it },
-                                    label = {
-                                        Text(
-                                            if (preset != null) "Oma ruokalistalinkki (valinnainen yliajo)"
-                                            else "Aromi- tai Jamix-ruokalistan osoite"
-                                        )
+                            var mealMenuAdvancedExpanded by remember(state.mealMenuCustomUrl, preset == null) {
+                                mutableStateOf(state.mealMenuCustomUrl.isNotBlank() || preset == null)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { mealMenuAdvancedExpanded = !mealMenuAdvancedExpanded }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.settings_advanced_title),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (state.mealMenuShowOnFreeDays) {
+                                            stringResource(R.string.settings_meal_menu_advanced_sub_on)
+                                        } else {
+                                            stringResource(R.string.settings_meal_menu_advanced_sub_off)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (mealMenuAdvancedExpanded) KaunokkiIcons.ExpandLess else KaunokkiIcons.ExpandMore,
+                                    contentDescription = if (mealMenuAdvancedExpanded) {
+                                        stringResource(R.string.settings_advanced_hide_cd)
+                                    } else {
+                                        stringResource(R.string.settings_advanced_show_cd)
                                     },
-                                    placeholder = { Text("https://aromimenu.cgisaas.fi/... tai https://fi.jamix.cloud/...") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
-                                    modifier = Modifier.fillMaxWidth()
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = { onMealMenuCustomUrlChange(customUrlText) },
-                                        shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text("Tallenna")
-                                    }
-                                    OutlinedButton(
-                                        onClick = onRefreshMealMenu,
-                                        enabled = !state.mealMenuLoading,
-                                        shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text("Päivitä lista")
-                                    }
-                                }
-                                if (preset != null && state.mealMenuCustomUrl.isNotBlank()) {
-                                    TextButton(onClick = {
-                                        customUrlText = ""
-                                        onMealMenuCustomUrlChange("")
-                                    }) {
-                                        Text("Palauta kunnan automaattinen lähde")
-                                    }
-                                }
+                            }
+                            if (mealMenuAdvancedExpanded) {
+                                SettingsSwitchRow(
+                                    title = stringResource(R.string.settings_meal_menu_free_days_title),
+                                    subtitle = stringResource(R.string.settings_meal_menu_free_days_sub),
+                                    checked = state.mealMenuShowOnFreeDays,
+                                    onCheckedChange = onMealMenuShowOnFreeDaysChange
+                                )
 
+                                if (!state.isDemoMode) {
+                                    OutlinedTextField(
+                                        value = customUrlText,
+                                        onValueChange = { customUrlText = it },
+                                        label = {
+                                            Text(
+                                                if (preset != null) stringResource(R.string.settings_meal_menu_custom_url_override)
+                                                else stringResource(R.string.settings_meal_menu_custom_url_required)
+                                            )
+                                        },
+                                        placeholder = { Text("https://aromimenu.cgisaas.fi/... / https://fi.jamix.cloud/...") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { onMealMenuCustomUrlChange(customUrlText) },
+                                            shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(stringResource(R.string.action_save))
+                                        }
+                                        OutlinedButton(
+                                            onClick = onRefreshMealMenu,
+                                            enabled = !state.mealMenuLoading,
+                                            shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(stringResource(R.string.settings_meal_menu_refresh_list))
+                                        }
+                                    }
+                                    if (preset != null && state.mealMenuCustomUrl.isNotBlank()) {
+                                        TextButton(onClick = {
+                                            customUrlText = ""
+                                            onMealMenuCustomUrlChange("")
+                                        }) {
+                                            Text(stringResource(R.string.settings_meal_menu_reset_auto))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -555,21 +709,37 @@ internal fun SettingsSubScreen(
                 val notifsOn = state.notificationsEnabled
                 KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Ilmoitukset & muistutukset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.settings_notifications_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 
                         SettingsSwitchRow(
-                            title = "Taustailmoitukset käytössä",
-                            subtitle = if (notifsOn) "Sovellus tarkistaa päivitykset taustalla" else "Kaikki taustailmoitukset pois päältä",
+                            title = stringResource(R.string.settings_bg_notifs_title),
+                            subtitle = if (notifsOn) {
+                                stringResource(R.string.settings_bg_notifs_on_sub)
+                            } else {
+                                stringResource(R.string.settings_bg_notifs_off_sub)
+                            },
                             checked = notifsOn,
                             onCheckedChange = onNotificationsEnabledChange
                         )
+
+                        if (notifsOn && !systemNotifsEnabled) {
+                            KaunokkiBanner(
+                                text = stringResource(R.string.settings_system_notifs_blocked),
+                                containerColor = kk.warnContainer,
+                                contentColor = kk.warnOnContainer,
+                                borderColor = kk.warnBorder,
+                                icon = KaunokkiIcons.Warning,
+                                actionLabel = stringResource(R.string.action_settings),
+                                onAction = { openAppNotificationSettings(context) }
+                            )
+                        }
 
                         if (notifsOn) {
                             HorizontalDivider(color = kk.subtleBorder)
 
                             SettingsSwitchRow(
-                                title = "Puuttuvat hoitovuorot",
-                                subtitle = "Muistuttaa lukittuvista tyhjistä päivistä ${state.missingReminderDays} pv ennen lukitusta",
+                                title = stringResource(R.string.settings_notify_missing_title),
+                                subtitle = stringResource(R.string.settings_notify_missing_sub, state.missingReminderDays),
                                 checked = state.notifyMissingShifts,
                                 onCheckedChange = onNotifyMissingShiftsChange
                             )
@@ -582,13 +752,13 @@ internal fun SettingsSubScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Muistuta ennen lukitusta:", style = MaterialTheme.typography.bodySmall)
-                                    listOf(1 to "1 pv", 2 to "2 pv", 3 to "3 pv").forEach { (d, lbl) ->
+                                    Text(stringResource(R.string.settings_remind_before_lock_label), style = MaterialTheme.typography.bodySmall)
+                                    listOf(1, 2, 3).forEach { d ->
                                         val isSel = state.missingReminderDays == d
                                         FilterChip(
                                             selected = isSel,
                                             onClick = { onMissingReminderDaysChange(d) },
-                                            label = { Text(lbl) },
+                                            label = { Text(stringResource(R.string.settings_days_short, d)) },
                                             colors = kaunokkiFilterChipColors(),
                                             border = kaunokkiFilterChipBorder(isSel)
                                         )
@@ -597,97 +767,125 @@ internal fun SettingsSubScreen(
                             }
 
                             SettingsSwitchRow(
-                                title = "Uudet viestit",
-                                subtitle = "Ilmoita lukemattomista viestiketjuista",
+                                title = stringResource(R.string.settings_notify_messages_title),
+                                subtitle = stringResource(R.string.settings_notify_messages_sub),
                                 checked = state.notifyMessages,
                                 onCheckedChange = onNotifyMessagesChange
                             )
 
                             SettingsSwitchRow(
-                                title = "Päiväkodin ilmoitukset",
-                                subtitle = "Ilmoita uusista ilmoitustaulun tiedotteista",
+                                title = stringResource(R.string.settings_notify_bulletins_title),
+                                subtitle = stringResource(R.string.settings_notify_bulletins_sub),
                                 checked = state.notifyBulletins,
                                 onCheckedChange = onNotifyBulletinsChange
                             )
 
                             SettingsSwitchRow(
-                                title = "Luvat ja suostumukset",
-                                subtitle = "Ilmoita vastaamattomista lupakysymyksistä",
+                                title = stringResource(R.string.hub_permissions_title),
+                                subtitle = stringResource(R.string.settings_notify_permissions_sub),
                                 checked = state.notifyPermissions,
                                 onCheckedChange = onNotifyPermissionsChange
                             )
 
                             SettingsSwitchRow(
-                                title = "Keskusteluajat",
-                                subtitle = "Ilmoita kun uusia keskusteluaikoja avautuu",
+                                title = stringResource(R.string.hub_discussions_title),
+                                subtitle = stringResource(R.string.settings_notify_discussions_sub),
                                 checked = state.notifyDiscussions,
                                 onCheckedChange = onNotifyDiscussionsChange
                             )
 
-                            HorizontalDivider(color = kk.subtleBorder)
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Ilmoitusikkuna (hiljaiset tunnit):", style = MaterialTheme.typography.bodySmall)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    listOf(
-                                        Triple(9, 20, "09–20"),
-                                        Triple(8, 20, "08–20"),
-                                        Triple(7, 21, "07–21"),
-                                        Triple(10, 18, "10–18"),
-                                        Triple(0, 24, "Ei hiljaisia")
-                                    ).forEach { (sH, eH, lbl) ->
-                                        val isSel = state.notifWindowStartHour == sH && state.notifWindowEndHour == eH
-                                        FilterChip(
-                                            selected = isSel,
-                                            onClick = { onNotifWindowChange(sH, eH) },
-                                            label = { Text(lbl) },
-                                            colors = kaunokkiFilterChipColors(),
-                                            border = kaunokkiFilterChipBorder(isSel)
-                                        )
-                                    }
-                                }
+                            var notifScheduleExpanded by remember { mutableStateOf(false) }
+                            val alwaysLabel = stringResource(R.string.settings_window_always)
+                            val winSummary = if (state.notifWindowStartHour <= 0 && state.notifWindowEndHour >= 24) {
+                                alwaysLabel
+                            } else {
+                                "${state.notifWindowStartHour.toString().padStart(2, '0')}–${state.notifWindowEndHour.toString().padStart(2, '0')}"
                             }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Tarkistusväli:", style = MaterialTheme.typography.bodySmall)
-                                    listOf(6, 12, 24).forEach { hrs ->
-                                        val isSel = state.reminderHours == hrs
-                                        FilterChip(
-                                            selected = isSel,
-                                            onClick = { onReminderHoursChange(hrs) },
-                                            label = { Text("${hrs}h") },
-                                            colors = kaunokkiFilterChipColors(),
-                                            border = kaunokkiFilterChipBorder(isSel)
-                                        )
-                                    }
+                            HorizontalDivider(color = kk.subtleBorder)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { notifScheduleExpanded = !notifScheduleExpanded }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.settings_schedule_title),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_schedule_summary, winSummary, state.reminderHours),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                Text(
-                                    text = "Taustahaut ajoitetaan satunnaisesti virka-aikaan aamupäivään ja alkuiltaan (ei yöaikaan). Yhteysvirheistä lähetetään ilmoitus.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Icon(
+                                    imageVector = if (notifScheduleExpanded) KaunokkiIcons.ExpandLess else KaunokkiIcons.ExpandMore,
+                                    contentDescription = if (notifScheduleExpanded) {
+                                        stringResource(R.string.settings_schedule_hide_cd)
+                                    } else {
+                                        stringResource(R.string.settings_schedule_show_cd)
+                                    },
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
+                            if (notifScheduleExpanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(stringResource(R.string.settings_notif_window_label), style = MaterialTheme.typography.bodySmall)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(
+                                            Triple(9, 20, "09–20"),
+                                            Triple(8, 20, "08–20"),
+                                            Triple(7, 21, "07–21"),
+                                            Triple(10, 18, "10–18"),
+                                            Triple(0, 24, alwaysLabel)
+                                        ).forEach { (sH, eH, lbl) ->
+                                            val isSel = state.notifWindowStartHour == sH && state.notifWindowEndHour == eH
+                                            FilterChip(
+                                                selected = isSel,
+                                                onClick = { onNotifWindowChange(sH, eH) },
+                                                label = { Text(lbl) },
+                                                colors = kaunokkiFilterChipColors(),
+                                                border = kaunokkiFilterChipBorder(isSel)
+                                            )
+                                        }
+                                    }
+                                }
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(onClick = onTestNotification, shape = RoundedCornerShape(KaunokkiDimens.FieldRadius)) {
-                                Icon(KaunokkiIcons.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Testaa ilmoitus")
-                            }
-                            OutlinedButton(onClick = onOpenBrowser, shape = RoundedCornerShape(KaunokkiDimens.FieldRadius)) {
-                                Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Avaa selaimessa")
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(stringResource(R.string.settings_check_interval_label), style = MaterialTheme.typography.bodySmall)
+                                        listOf(6, 12, 24).forEach { hrs ->
+                                            val isSel = state.reminderHours == hrs
+                                            FilterChip(
+                                                selected = isSel,
+                                                onClick = { onReminderHoursChange(hrs) },
+                                                label = { Text("${hrs}h") },
+                                                colors = kaunokkiFilterChipColors(),
+                                                border = kaunokkiFilterChipBorder(isSel)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.settings_bg_schedule_note),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                OutlinedButton(onClick = onTestNotification, shape = RoundedCornerShape(KaunokkiDimens.FieldRadius)) {
+                                    Icon(KaunokkiIcons.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.settings_test_notification))
+                                }
                             }
                         }
                     }
@@ -698,13 +896,13 @@ internal fun SettingsSubScreen(
                 KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = if (state.isDemoMode) "Demotila" else "Tili",
+                            text = if (state.isDemoMode) stringResource(R.string.label_demo_mode) else stringResource(R.string.settings_account_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = if (state.isDemoMode) "Paikallinen esimerkkidata · ei yhteyttä DaisyFamilyyn" else "${state.siteName} · ${state.username}",
+                            text = if (state.isDemoMode) stringResource(R.string.settings_demo_subtitle) else "${state.siteName} · ${state.username}",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         if (!state.isDemoMode && state.baseUrl.isNotBlank()) {
@@ -712,38 +910,116 @@ internal fun SettingsSubScreen(
                         }
                         if (!state.isDemoMode) {
                             OutlinedButton(
+                                onClick = onOpenBrowser,
+                                shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.settings_open_daisy_browser))
+                            }
+                            OutlinedButton(
                                 onClick = onOpenChangePasswordBrowser,
                                 shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Vaihda DaisyFamily-salasana (selaimessa)")
+                                Text(stringResource(R.string.settings_change_password_browser))
                             }
                         }
+                        if (!state.isDemoMode) {
+                            HorizontalDivider(
+                                color = LocalKaunokkiColors.current.subtleBorder,
+                                modifier = Modifier.padding(vertical = 2.dp)
+                            )
+                        }
+                        val destructiveBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
                         OutlinedButton(
                             onClick = { confirmLogout = true },
                             shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                            border = destructiveBorder,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(KaunokkiIcons.PowerSettingsNew, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (state.isDemoMode) "Poistu demotilasta" else "Kirjaudu ulos / vaihda tili",
+                                text = if (state.isDemoMode) stringResource(R.string.settings_exit_demo) else stringResource(R.string.settings_logout_switch),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
                         OutlinedButton(
                             onClick = { confirmClearAll = true },
                             shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                            border = destructiveBorder,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(KaunokkiIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Tyhjennä kaikki sovelluksen tiedot",
+                                text = stringResource(R.string.settings_clear_all_data),
                                 color = MaterialTheme.colorScheme.error
                             )
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings_about") {
+                KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_about_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_about_disclaimer),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (!KaunokkiLinks.openExternalUrl(context, KaunokkiLinks.PRIVACY_URL)) {
+                                    Toast.makeText(context, context.getString(R.string.toast_browser_open_failed), Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(KaunokkiIcons.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.login_privacy_policy))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (!KaunokkiLinks.openExternalUrl(context, KaunokkiLinks.SOURCE_REPO_URL)) {
+                                    Toast.makeText(context, context.getString(R.string.toast_browser_open_failed), Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_public_source))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (!KaunokkiLinks.openContact(context)) {
+                                    Toast.makeText(context, context.getString(R.string.toast_link_app_missing), Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(KaunokkiIcons.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_contact_report))
                         }
                     }
                 }
@@ -762,13 +1038,13 @@ internal fun SettingsSubScreen(
 
     if (confirmLogout) {
         KaunokkiConfirmDialog(
-            title = if (state.isDemoMode) "Poistu demotilasta?" else "Kirjaudu ulos?",
+            title = if (state.isDemoMode) stringResource(R.string.settings_exit_demo_dialog_title) else stringResource(R.string.settings_logout_dialog_title),
             text = if (state.isDemoMode) {
-                "Demotilan paikalliset muutokset ja asetuskokeilut nollataan ja palataan kirjautumisnäkymään."
+                stringResource(R.string.settings_exit_demo_dialog_text)
             } else {
-                "Käyttäjätunnus, salasana, istunto, salattu välimuisti, tilapäiset liitteet ja taustamuistutukset poistetaan tältä laitteelta. Kunta ja sovelluksen perusasetukset (teema, vuoropohjat) säilyvät."
+                stringResource(R.string.settings_logout_dialog_text)
             },
-            confirmLabel = if (state.isDemoMode) "Poistu" else "Kirjaudu ulos",
+            confirmLabel = if (state.isDemoMode) stringResource(R.string.settings_exit_demo_confirm) else stringResource(R.string.settings_logout_confirm),
             onConfirm = {
                 confirmLogout = false
                 onLogout()
@@ -779,15 +1055,38 @@ internal fun SettingsSubScreen(
 
     if (confirmClearAll) {
         KaunokkiConfirmDialog(
-            title = "Tyhjennä kaikki tiedot?",
-            text = "Kaikki tallennetut tunnukset, kunta, asetukset, vuoropohjat, salattu välimuisti, salausavain, tilapäiset liitteet ja taustamuistutukset poistetaan tältä laitteelta pysyvästi.",
-            confirmLabel = "Tyhjennä kaikki",
+            title = stringResource(R.string.settings_clear_all_dialog_title),
+            text = stringResource(R.string.settings_clear_all_dialog_text),
+            confirmLabel = stringResource(R.string.action_clear_all),
             onConfirm = {
                 confirmClearAll = false
                 onClearAllAppData()
             },
             onDismiss = { confirmClearAll = false }
         )
+    }
+}
+
+private tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
+    is LifecycleOwner -> this
+    is ContextWrapper -> baseContext.findLifecycleOwner()
+    else -> null
+}
+
+private fun openAppNotificationSettings(context: Context) {
+    val notifIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    val opened = runCatching {
+        context.startActivity(notifIntent)
+        true
+    }.getOrDefault(false)
+    if (!opened) {
+        val fallback = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        )
+        runCatching { context.startActivity(fallback) }
     }
 }
 

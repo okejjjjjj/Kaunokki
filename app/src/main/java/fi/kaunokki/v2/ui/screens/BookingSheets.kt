@@ -82,6 +82,11 @@ import fi.kaunokki.v2.ui.theme.kaunokkiFilterChipBorder
 import fi.kaunokki.v2.ui.theme.kaunokkiFilterChipColors
 import fi.kaunokki.v2.ui.theme.resolveChildPalette
 import java.util.Locale
+import androidx.compose.material3.VerticalDivider
+import fi.kaunokki.v2.ui.theme.rememberIsLandscape
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 private enum class DayBookingMode { CARE_TIME, FREE, SICK }
 
@@ -129,18 +134,20 @@ private fun shiftTimeByMinutes(
     return String.format(Locale.US, "%02d:%02d", shifted / 60, shifted % 60)
 }
 
+@Composable
 private fun formatDayStatusSubtitle(
     day: CalendarDay,
     activeChildLabel: String,
     children: List<ChildInfo>
 ): String {
+    val childFallback = stringResource(R.string.label_child_fallback)
     val statusLine = if (day.childEntries.size > 1) {
         day.childEntries.joinToString(" · ") { ce ->
-            val name = children.firstOrNull { it.id == ce.childId }?.displayName ?: "Lapsi"
+            val name = children.firstOrNull { it.id == ce.childId }?.displayName ?: childFallback
             "$name: ${ce.summaryLabel}"
         }
     } else {
-        "Nykyinen: ${day.summaryLabel}"
+        stringResource(R.string.booking_current_status, day.summaryLabel)
     }
     return listOfNotNull(
         activeChildLabel.takeIf { it.isNotBlank() },
@@ -175,14 +182,15 @@ private fun ChildTargetSelectorRow(
 ) {
     val kk = LocalKaunokkiColors.current
     val allSelected = selectedChildIds.size >= children.size
+    val allChildrenLabel = stringResource(R.string.booking_all_children_count, children.size)
     val selectionSummary = if (allSelected) {
-        "Kaikki (${children.size})"
+        allChildrenLabel
     } else {
         children.filter { it.id in selectedChildIds }.joinToString(", ") { it.displayName }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = "Kohdelapset · $selectionSummary",
+            text = stringResource(R.string.booking_target_children, selectionSummary),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -194,7 +202,7 @@ private fun ChildTargetSelectorRow(
             FilterChip(
                 selected = allSelected,
                 onClick = onSelectAll,
-                label = { Text("Kaikki (${children.size})") },
+                label = { Text(allChildrenLabel) },
                 colors = kaunokkiFilterChipColors(),
                 border = kaunokkiFilterChipBorder(allSelected)
             )
@@ -357,7 +365,7 @@ fun SingleDayBookingSheet(
                 .padding(bottom = 20.dp)
         ) {
             Text(
-                text = "${day.weekdayShort} ${day.dayMonthShort} · viikko ${day.weekNumber}",
+                text = stringResource(R.string.booking_single_day_title, day.weekdayShort, day.dayMonthShort, day.weekNumber),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -366,6 +374,31 @@ fun SingleDayBookingSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (!day.actualIn.isNullOrBlank() || !day.actualOut.isNullOrBlank()) {
+                val actualMins = if (day.actualMinutes > 0) {
+                    day.actualMinutes
+                } else if (!day.actualIn.isNullOrBlank() && !day.actualOut.isNullOrBlank()) {
+                    TimeFormatHelper.computeIntervalMinutes(day.actualIn, day.actualOut)
+                } else 0
+                val resMins = if (day.reservedMinutes > 0) {
+                    day.reservedMinutes
+                } else {
+                    day.effectiveCareIntervals.sumOf { it.durationMinutes }
+                }
+                val diffSuffix = if (actualMins > 0 && resMins > 0) {
+                    val d = actualMins - resMins
+                    when {
+                        d > 0 -> " (+${TimeFormatHelper.formatHoursMinutes(d)})"
+                        d < 0 -> " (−${TimeFormatHelper.formatHoursMinutes(-d)})"
+                        else -> " (±0 min)"
+                    }
+                } else ""
+                Text(
+                    text = stringResource(R.string.booking_actual_line, day.actualIn ?: "?", day.actualOut ?: "?", diffSuffix),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             if (showChildSelector) {
                 Spacer(Modifier.height(10.dp))
@@ -407,7 +440,11 @@ fun SingleDayBookingSheet(
                     start = careStart,
                     end = careEnd,
                     allowOvernight = effectiveAllowOvernight,
-                    headerLabel = if (isCustom) "Oma aika" else "Hienosäädä valittua aikaa",
+                    headerLabel = if (isCustom) {
+                        stringResource(R.string.booking_custom_time)
+                    } else {
+                        stringResource(R.string.booking_adjust_time)
+                    },
                     highlighted = isCustom,
                     onStartChange = { userEditedForm = true; careStart = it },
                     onEndChange = { userEditedForm = true; careEnd = it }
@@ -432,7 +469,7 @@ fun SingleDayBookingSheet(
                 if (commonOpenTimes.size == 1) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Päiväkodin aukiolo: ${commonOpenTimes.first()}",
+                        text = stringResource(R.string.booking_daycare_open_times, commonOpenTimes.first()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -463,7 +500,10 @@ fun SingleDayBookingSheet(
                 if (existingIntervalsForFocus.size > 1) {
                     Spacer(Modifier.height(6.dp))
                     KaunokkiBanner(
-                        text = "Päivällä on useita jaksoja (${existingIntervalsForFocus.joinToString(" · ") { it.label }}). Yön yli -tallennus säilyttää päällekkäisyyttä aiheuttamattoman aamu-/iltajakson.",
+                        text = stringResource(
+                            R.string.booking_multi_interval_hint,
+                            existingIntervalsForFocus.joinToString(" · ") { it.label }
+                        ),
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         textStyle = MaterialTheme.typography.labelSmall,
@@ -473,7 +513,7 @@ fun SingleDayBookingSheet(
                 }
             } else {
                 SelectableOptionCard(
-                    title = "Oma aika",
+                    title = stringResource(R.string.booking_custom_time),
                     badge = "$careStart–$careEnd",
                     selected = false,
                     warm = false,
@@ -483,8 +523,8 @@ fun SingleDayBookingSheet(
 
             Spacer(Modifier.height(8.dp))
             SelectableOptionCard(
-                title = "Vapaapäivä",
-                badge = "Poissa",
+                title = stringResource(R.string.booking_free_day_title),
+                badge = stringResource(R.string.booking_absent_badge),
                 selected = mode == DayBookingMode.FREE,
                 warm = true,
                 onClick = { userEditedForm = true; mode = DayBookingMode.FREE }
@@ -492,8 +532,8 @@ fun SingleDayBookingSheet(
 
             Spacer(Modifier.height(8.dp))
             SelectableOptionCard(
-                title = "Sairas",
-                badge = "Sairas",
+                title = stringResource(R.string.day_status_sick),
+                badge = stringResource(R.string.day_status_sick),
                 selected = mode == DayBookingMode.SICK,
                 warm = false,
                 danger = true,
@@ -509,7 +549,7 @@ fun SingleDayBookingSheet(
                 ) {
                     Icon(KaunokkiIcons.EventNote, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Varaa sama aika usealle päivälle")
+                    Text(stringResource(R.string.booking_multi_day_button))
                 }
             }
 
@@ -526,14 +566,14 @@ fun SingleDayBookingSheet(
                 ) {
                     Icon(KaunokkiIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.width(6.dp))
-                    Text("Poista päivän merkintä", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.booking_delete_day_button), color = MaterialTheme.colorScheme.error)
                 }
             }
 
             Spacer(Modifier.height(12.dp))
             KaunokkiSheetActions(
                 onCancel = onDismiss,
-                confirmLabel = "Vahvista ja tallenna",
+                confirmLabel = stringResource(R.string.booking_confirm_save),
                 confirmEnabled = when (mode) {
                     DayBookingMode.FREE, DayBookingMode.SICK -> true
                     DayBookingMode.CARE_TIME -> careTimeValid
@@ -568,14 +608,24 @@ fun SingleDayBookingSheet(
             CalendarDomainHelper.buildDeleteDayPlan(allDays, day, previewTargetIds)
         } else null
         val confirmText = if (deletePlan != null && deletePlan.hasLinkedMorning) {
-            "Poistetaanko ${day.weekdayShort} ${day.dayMonthShort} merkintä ($deleteScope) sekä seuraavan aamun jakso (${deletePlan.linkedMorningSummaries.joinToString(", ")})?"
+            stringResource(
+                R.string.booking_delete_overnight_confirm,
+                day.weekdayShort,
+                day.dayMonthShort,
+                deleteScope,
+                deletePlan.linkedMorningSummaries.joinToString(", ")
+            )
         } else {
-            "Poistetaanko ${day.weekdayShort} ${day.dayMonthShort} merkintä ($deleteScope)?"
+            stringResource(R.string.booking_delete_day_confirm, day.weekdayShort, day.dayMonthShort, deleteScope)
         }
         KaunokkiConfirmDialog(
-            title = if (deletePlan?.hasLinkedMorning == true) "Poista yövuoro?" else "Poista päivän merkintä?",
+            title = if (deletePlan?.hasLinkedMorning == true) {
+                stringResource(R.string.booking_delete_overnight_title)
+            } else {
+                stringResource(R.string.booking_delete_day_title)
+            },
             text = confirmText,
-            confirmLabel = "Poista",
+            confirmLabel = stringResource(R.string.action_delete),
             onConfirm = {
                 confirmDeleteDay = false
                 onDeleteDay(effectiveTargetIds)
@@ -631,7 +681,7 @@ fun LockedDayAbsentSheet(
                 Icon(KaunokkiIcons.Lock, contentDescription = null, tint = kk.warnOnContainer, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${day.weekdayShort} ${day.dayMonthShort} · Lukittu päivä",
+                    text = stringResource(R.string.booking_locked_day_title, day.weekdayShort, day.dayMonthShort),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -657,7 +707,7 @@ fun LockedDayAbsentSheet(
 
             Spacer(Modifier.height(14.dp))
             KaunokkiBanner(
-                text = "Hoitoaikoja ei voi muuttaa lukitulle päivälle, mutta lapsen voi merkitä sairaaksi tai poissaolevaksi.",
+                text = stringResource(R.string.booking_locked_day_info),
                 containerColor = kk.warnContainer,
                 contentColor = kk.warnOnContainer,
                 borderColor = kk.warnBorder,
@@ -683,7 +733,7 @@ fun LockedDayAbsentSheet(
                 Icon(KaunokkiIcons.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (allSick) "Merkitty jo sairaaksi" else "Merkitse sairaaksi",
+                    text = if (allSick) stringResource(R.string.booking_already_sick) else stringResource(R.string.booking_mark_sick),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -701,7 +751,7 @@ fun LockedDayAbsentSheet(
                 Icon(KaunokkiIcons.BeachAccess, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (allAbsent) "Merkitty jo poissaolevaksi" else "Merkitse poissaolevaksi",
+                    text = if (allAbsent) stringResource(R.string.booking_already_absent) else stringResource(R.string.booking_mark_absent),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -715,7 +765,7 @@ fun LockedDayAbsentSheet(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(KaunokkiDimens.ControlRadius),
                     modifier = Modifier.weight(1f)
-                ) { Text("Peruuta") }
+                ) { Text(stringResource(R.string.action_cancel)) }
                 OutlinedButton(
                     onClick = {
                         onDismiss()
@@ -726,7 +776,7 @@ fun LockedDayAbsentSheet(
                 ) {
                     Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Selain")
+                    Text(stringResource(R.string.action_browser_short))
                 }
             }
         }
@@ -775,15 +825,24 @@ fun CopyPreviousWeekSheet(
                 Icon(KaunokkiIcons.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (sourceWeeksBack == 1 && repeatWeeks == 1) "Kopioi edellinen viikko" else "Moniviikkokopiointi",
+                    text = if (sourceWeeksBack == 1 && repeatWeeks == 1) {
+                        stringResource(R.string.copy_week_title_single)
+                    } else {
+                        stringResource(R.string.copy_week_title_multi)
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
             }
+            val targetWeekLabel = if (repeatWeeks == 1) {
+                stringResource(R.string.copy_week_target_single, targetWeek)
+            } else {
+                stringResource(R.string.copy_week_target_multi, targetWeek, repeatWeeks)
+            }
             Text(
                 text = listOfNotNull(
                     activeChildLabel.takeIf { it.isNotBlank() },
-                    if (repeatWeeks == 1) "Kohdeviikko: Viikko $targetWeek" else "Alkaen viikosta $targetWeek ($repeatWeeks vk)"
+                    targetWeekLabel
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -796,13 +855,13 @@ fun CopyPreviousWeekSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Lähde:", style = MaterialTheme.typography.labelMedium)
-                listOf(1 to "1 vk sitten", 2 to "2 vk sitten", 3 to "3 vk sitten", 4 to "4 vk sitten").forEach { (w, lbl) ->
+                Text(stringResource(R.string.copy_week_source_label), style = MaterialTheme.typography.labelMedium)
+                listOf(1, 2, 3, 4).forEach { w ->
                     val isSel = sourceWeeksBack == w
                     FilterChip(
                         selected = isSel,
                         onClick = { sourceWeeksBack = w },
-                        label = { Text(lbl) },
+                        label = { Text(pluralStringResource(R.plurals.copy_week_weeks_ago, w, w)) },
                         colors = kaunokkiFilterChipColors(),
                         border = kaunokkiFilterChipBorder(isSel)
                     )
@@ -815,13 +874,13 @@ fun CopyPreviousWeekSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Toista:", style = MaterialTheme.typography.labelMedium)
-                listOf(1 to "1 vk", 2 to "2 vk", 3 to "3 vk", 4 to "4 vk").forEach { (r, lbl) ->
+                Text(stringResource(R.string.copy_week_repeat_label), style = MaterialTheme.typography.labelMedium)
+                listOf(1, 2, 3, 4).forEach { r ->
                     val isSel = repeatWeeks == r
                     FilterChip(
                         selected = isSel,
                         onClick = { repeatWeeks = r },
-                        label = { Text(lbl) },
+                        label = { Text(pluralStringResource(R.plurals.copy_week_repeat_count, r, r)) },
                         colors = kaunokkiFilterChipColors(),
                         border = kaunokkiFilterChipBorder(isSel)
                     )
@@ -831,7 +890,7 @@ fun CopyPreviousWeekSheet(
             if (isAllChildrenMode) {
                 Spacer(Modifier.height(10.dp))
                 KaunokkiBanner(
-                    text = "Monilapsitila: jokaiselle lapselle kopioidaan hänen oma edellisen viikon vuoronsa erikseen.",
+                    text = stringResource(R.string.copy_week_multichild_note),
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     textStyle = MaterialTheme.typography.labelSmall,
@@ -843,7 +902,7 @@ fun CopyPreviousWeekSheet(
             if (overwriteCount > 0) {
                 Spacer(Modifier.height(10.dp))
                 KaunokkiBanner(
-                    text = "Huom: $overwriteCount valitulla päivällä on jo merkintä, joka korvataan.",
+                    text = pluralStringResource(R.plurals.copy_week_overwrite_warning, overwriteCount, overwriteCount),
                     containerColor = kk.warnContainer,
                     contentColor = kk.warnOnContainer,
                     borderColor = kk.warnBorder,
@@ -856,8 +915,9 @@ fun CopyPreviousWeekSheet(
 
             Spacer(Modifier.height(12.dp))
             if (preview.isEmpty()) {
+                val srcAgo = pluralStringResource(R.plurals.copy_week_weeks_ago, sourceWeeksBack, sourceWeeksBack)
                 Text(
-                    text = "Ei kopioitavia päiviä valitulta lähdeviikolta ($sourceWeeksBack vk sitten).",
+                    text = stringResource(R.string.copy_week_empty, srcAgo),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 16.dp)
                 )
@@ -872,7 +932,7 @@ fun CopyPreviousWeekSheet(
                     preview.forEach { item ->
                         val canCopy = item.willCopyCare || item.willCopyFree
                         val isChecked = canCopy && checkedMap[item.targetDay.dateIso] == true
-                        val dayPrefix = if (repeatWeeks > 1) "Vk ${item.targetDay.weekNumber} · " else ""
+                        val dayPrefix = if (repeatWeeks > 1) stringResource(R.string.week_short_prefix, item.targetDay.weekNumber) else ""
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
@@ -898,14 +958,16 @@ fun CopyPreviousWeekSheet(
                                     modifier = Modifier.widthIn(min = if (repeatWeeks > 1) 96.dp else 62.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    val srcHint = if (canCopy && sourceWeeksBack > 1) " (lähde ${item.sourceDay.dayMonthShort})" else ""
+                                    val srcHint = if (canCopy && sourceWeeksBack > 1) {
+                                        stringResource(R.string.copy_week_source_hint, item.sourceDay.dayMonthShort)
+                                    } else ""
                                     Text(
                                         text = when {
                                             item.willCopyCare && item.willCopyFree && isAllChildrenMode ->
-                                                "Hoitoaika & vapaapäivä (lapsikohtainen)$srcHint"
-                                            item.willCopyCare -> "${item.sourceDay.careStart} – ${item.sourceDay.careEnd}$srcHint"
-                                            item.willCopyFree -> "Vapaapäivä (Poissa)$srcHint"
-                                            else -> "Ohitetaan (${item.skippedReason})"
+                                                stringResource(R.string.copy_week_mixed_item, srcHint)
+                                            item.willCopyCare -> "${item.sourceDay.careStart}–${item.sourceDay.careEnd}$srcHint"
+                                            item.willCopyFree -> stringResource(R.string.copy_week_free_item, srcHint)
+                                            else -> stringResource(R.string.copy_week_skipped_item, item.skippedReason.orEmpty())
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = if (canCopy) FontWeight.SemiBold else FontWeight.Normal,
@@ -917,7 +979,7 @@ fun CopyPreviousWeekSheet(
                                     )
                                     if (canCopy && !item.targetDay.isEmpty) {
                                         Text(
-                                            text = "Korvaa: ${item.targetDay.summaryLabel}",
+                                            text = stringResource(R.string.copy_week_replaces, item.targetDay.summaryLabel),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = kk.warnOnContainer
                                         )
@@ -932,7 +994,7 @@ fun CopyPreviousWeekSheet(
             Spacer(Modifier.height(14.dp))
             KaunokkiSheetActions(
                 onCancel = onDismiss,
-                confirmLabel = "Kopioi ${chosenItems.size} pv",
+                confirmLabel = stringResource(R.string.copy_week_confirm, chosenItems.size),
                 confirmEnabled = chosenItems.isNotEmpty(),
                 onConfirm = {
                     onConfirmCopy(chosenItems)
@@ -979,12 +1041,12 @@ fun MarkFreeBatchSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(KaunokkiIcons.BeachAccess, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
-                Text("Merkitse vapaiksi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.mark_free_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
             Text(
                 text = listOfNotNull(
                     activeChildLabel.takeIf { it.isNotBlank() },
-                    "Valittu: ${selectedDates.size} pv"
+                    stringResource(R.string.booking_selected_days_count, selectedDates.size)
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -992,23 +1054,24 @@ fun MarkFreeBatchSheet(
 
             if (emptyDays.isEmpty()) {
                 Text(
-                    text = "Ei tyhjiä avoimia päiviä kalenterissa.",
+                    text = stringResource(R.string.mark_free_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 18.dp)
                 )
             } else {
                 val firstEmpty = emptyDays.first()
+                val weekendTag = stringResource(R.string.tag_weekend_short)
+                val lockingSoonTag = stringResource(R.string.tag_locking_soon_lower)
                 Spacer(Modifier.height(10.dp))
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    val baseHint = "Listaus alkaa ensimmäisestä päivästä, jolla ei ole vielä varauksia tai merkintöjä (${firstEmpty.weekdayShort} ${firstEmpty.dayMonthShort})."
                     val fullHint = if (isAllChildrenMode) {
-                        "$baseHint Monilapsitilassa vapaaksi merkitään vain ne lapset, joilla päivä on tyhjä – olemassa olevia hoitovarauksia ei korvata."
+                        stringResource(R.string.mark_free_hint_multichild, firstEmpty.weekdayShort, firstEmpty.dayMonthShort)
                     } else {
-                        baseHint
+                        stringResource(R.string.mark_free_hint, firstEmpty.weekdayShort, firstEmpty.dayMonthShort)
                     }
                     Text(
                         text = fullHint,
@@ -1027,12 +1090,12 @@ fun MarkFreeBatchSheet(
                                         checkedMap[d.dateFi] = d.inLockWindow && d.canEdit && (!d.isWeekend || isRoundTheClock)
                                     }
                                 }
-                            ) { Text("Lukittuva jakso") }
+                            ) { Text(stringResource(R.string.calendar_pill_lock_window)) }
                         }
                         if (selectedDates.isNotEmpty()) {
                             TextButton(
                                 onClick = { emptyDays.forEach { checkedMap[it.dateFi] = false } }
-                            ) { Text("Tyhjennä kaikki") }
+                            ) { Text(stringResource(R.string.action_clear_all)) }
                         }
                     }
                 } else {
@@ -1046,8 +1109,8 @@ fun MarkFreeBatchSheet(
                     includeWeekendsInSelectAll = isRoundTheClock,
                     dayLabel = { d ->
                         val tags = listOfNotNull(
-                            if (d.isWeekend) "vkl" else null,
-                            if (d.inLockWindow) "lukittuu pian" else null
+                            if (d.isWeekend) weekendTag else null,
+                            if (d.inLockWindow) lockingSoonTag else null
                         ).joinToString(", ")
                         if (tags.isBlank()) "${d.weekdayShort} ${d.dayMonthShort}" else "${d.weekdayShort} ${d.dayMonthShort} ($tags)"
                     }
@@ -1056,7 +1119,7 @@ fun MarkFreeBatchSheet(
                 Spacer(Modifier.height(14.dp))
                 KaunokkiSheetActions(
                     onCancel = onDismiss,
-                    confirmLabel = "Vahvista (${selectedDates.size} pv)",
+                    confirmLabel = stringResource(R.string.mark_free_confirm, selectedDates.size),
                     confirmEnabled = selectedDates.isNotEmpty(),
                     onConfirm = {
                         onConfirmMarkFree(selectedDates)
@@ -1158,35 +1221,31 @@ fun MultiDayShiftSheet(
     }
     val timeReady = TimeFormatHelper.validateCareTimeRange(careStart, careEnd, effectiveAllowOvernight) == null
 
+    val isLandscape = rememberIsLandscape()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .padding(horizontal = 18.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 14.dp)
-        ) {
+        val headerRow: @Composable () -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Monipäivävaraus",
+                    text = stringResource(R.string.booking_multi_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = listOfNotNull(
                         activeChildLabel.takeIf { it.isNotBlank() },
-                        "Valittu: ${selectedDates.size} pv"
+                        stringResource(R.string.booking_selected_days_count, selectedDates.size)
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
+        }
+        val controlsContent: @Composable () -> Unit = {
 
             if (templates.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
@@ -1217,7 +1276,11 @@ fun MultiDayShiftSheet(
                 start = careStart,
                 end = careEnd,
                 allowOvernight = effectiveAllowOvernight,
-                headerLabel = if (matchedTpl == null) "Oma aika" else "Hienosäädä valittua aikaa",
+                headerLabel = if (matchedTpl == null) {
+                    stringResource(R.string.booking_custom_time)
+                } else {
+                    stringResource(R.string.booking_adjust_time)
+                },
                 highlighted = matchedTpl == null,
                 onStartChange = { careStart = it },
                 onEndChange = { careEnd = it }
@@ -1254,13 +1317,14 @@ fun MultiDayShiftSheet(
                     }
                 )
                 Spacer(Modifier.height(6.dp))
-                val targetDesc = if (selectedChildIds.size >= children.size) {
-                    "kaikille lapsille"
+                val overwriteNotice = if (selectedChildIds.size >= children.size) {
+                    stringResource(R.string.booking_multi_children_overwrite_all)
                 } else {
-                    "valituille lapsille (${children.filter { it.id in selectedChildIds }.joinToString(", ") { it.displayName }})"
+                    val pickedNames = children.filter { it.id in selectedChildIds }.joinToString(", ") { it.displayName }
+                    stringResource(R.string.booking_multi_children_overwrite_selected, pickedNames)
                 }
                 KaunokkiBanner(
-                    text = "Sama hoitoaika tallennetaan $targetDesc valituille päiville ja korvaa mahdolliset aiemmat merkinnät.",
+                    text = overwriteNotice,
                     containerColor = kk.warnContainer,
                     contentColor = kk.warnOnContainer,
                     borderColor = kk.warnBorder,
@@ -1293,20 +1357,19 @@ fun MultiDayShiftSheet(
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+        }
+        val daysList: @Composable (Modifier) -> Unit = { listMod ->
             WeekDaySelectionList(
                 days = editableDays,
                 checkedMap = checkedMap,
                 focusDateFi = preselectDateFi,
                 includeWeekendsInSelectAll = effectiveIncludeWeekends,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = listMod,
                 dayLabel = { d ->
                     val status = if (isAllChildrenMode && d.childEntries.size > 1) {
                         d.childEntries.joinToString(", ") { ce ->
-                            val name = children.firstOrNull { it.id == ce.childId }?.displayName ?: "Lapsi"
-                            "$name: ${ce.summaryLabel}"
+                            val name = children.firstOrNull { it.id == ce.childId }?.displayName ?: ""
+                            if (name.isNotBlank()) "$name: ${ce.summaryLabel}" else ce.summaryLabel
                         }
                     } else {
                         d.summaryLabel
@@ -1314,11 +1377,11 @@ fun MultiDayShiftSheet(
                     "${d.weekdayShort} ${d.dayMonthShort}  [$status]"
                 }
             )
-
-            Spacer(Modifier.height(10.dp))
+        }
+        val actionsBar: @Composable () -> Unit = {
             KaunokkiSheetActions(
                 onCancel = onDismiss,
-                confirmLabel = "Tallenna (${selectedDates.size} pv)",
+                confirmLabel = stringResource(R.string.booking_multi_save_confirm, selectedDates.size),
                 confirmEnabled = selectedDates.isNotEmpty() && timeReady,
                 onConfirm = {
                     if (timeReady) {
@@ -1327,6 +1390,74 @@ fun MultiDayShiftSheet(
                     }
                 }
             )
+        }
+
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.94f)
+                    .padding(horizontal = 16.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.52f)
+                        .fillMaxHeight()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        headerRow()
+                        controlsContent()
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    actionsBar()
+                }
+                VerticalDivider(thickness = 0.8.dp, color = kk.subtleBorder)
+                Column(
+                    modifier = Modifier
+                        .weight(0.48f)
+                        .fillMaxHeight()
+                ) {
+                    Text(
+                        text = stringResource(R.string.booking_multi_select_days, selectedDates.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    daysList(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.92f)
+                    .padding(horizontal = 18.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp)
+            ) {
+                headerRow()
+                controlsContent()
+                Spacer(Modifier.height(8.dp))
+                daysList(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                Spacer(Modifier.height(10.dp))
+                actionsBar()
+            }
         }
     }
 }
@@ -1358,12 +1489,12 @@ fun TemplateEditorSheet(
                 .padding(bottom = 20.dp)
         ) {
             Text(
-                text = if (existing == null) "Uusi vuoropohja" else "Muokkaa vuoropohjaa",
+                text = if (existing == null) stringResource(R.string.template_new_title) else stringResource(R.string.template_edit_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Valitse alku- ja loppuaika kellosta",
+                text = stringResource(R.string.template_pick_clock_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1372,7 +1503,7 @@ fun TemplateEditorSheet(
             OutlinedTextField(
                 value = label,
                 onValueChange = { label = it },
-                label = { Text("Nimi (valinnainen, esim. Aamu)") },
+                label = { Text(stringResource(R.string.template_name_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -1394,14 +1525,14 @@ fun TemplateEditorSheet(
                 TextButton(onClick = { confirmDelete = true }) {
                     Icon(KaunokkiIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.width(6.dp))
-                    Text("Poista vuoropohja", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.template_delete_button), color = MaterialTheme.colorScheme.error)
                 }
             }
 
             Spacer(Modifier.height(12.dp))
             KaunokkiSheetActions(
                 onCancel = onDismiss,
-                confirmLabel = "Tallenna",
+                confirmLabel = stringResource(R.string.action_save),
                 confirmEnabled = valid,
                 onConfirm = {
                     if (valid) {
@@ -1415,9 +1546,9 @@ fun TemplateEditorSheet(
 
     if (confirmDelete && existing != null) {
         KaunokkiConfirmDialog(
-            title = "Poista vuoropohja?",
-            text = "Poistetaanko vuoropohja \"${existing.label}\" (${existing.startTime}–${existing.endTime})?",
-            confirmLabel = "Poista",
+            title = stringResource(R.string.template_delete_dialog_title),
+            text = stringResource(R.string.template_delete_dialog_text, existing.label, existing.startTime, existing.endTime),
+            confirmLabel = stringResource(R.string.action_delete),
             onConfirm = {
                 confirmDelete = false
                 onDelete(existing.id)
@@ -1480,7 +1611,7 @@ private fun ClockTimeRangePicker(
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        text = headerLabel ?: "Kellonaika",
+                        text = headerLabel ?: stringResource(R.string.time_range_default_header),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1489,7 +1620,7 @@ private fun ClockTimeRangePicker(
                 if (validationError == null && durationMins > 0) {
                     val durText = TimeFormatHelper.formatHoursMinutes(durationMins)
                     Text(
-                        text = if (isOvernight) "Yön yli · $durText" else durText,
+                        text = if (isOvernight) stringResource(R.string.time_range_overnight_duration, durText) else durText,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -1502,7 +1633,7 @@ private fun ClockTimeRangePicker(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ClockTimeColumn(
-                    label = "Alku",
+                    label = stringResource(R.string.time_range_start),
                     value = start,
                     borderColor = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else kk.subtleBorder,
                     onPickClock = { pickingField = "start" },
@@ -1510,7 +1641,7 @@ private fun ClockTimeRangePicker(
                     modifier = Modifier.weight(1f)
                 )
                 ClockTimeColumn(
-                    label = "Loppu",
+                    label = stringResource(R.string.time_range_end),
                     value = end,
                     borderColor = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else kk.subtleBorder,
                     onPickClock = { pickingField = "end" },
@@ -1537,7 +1668,7 @@ private fun ClockTimeRangePicker(
         val rawMins = TimeFormatHelper.timeToMinutes(currentVal, allow2400 = !isStart) ?: (defaultHour * 60)
         val dialogMins = if (rawMins >= 1440) 0 else rawMins
         KaunokkiTimePickerDialog(
-            title = if (isStart) "Valitse alkuaika" else "Valitse loppuaika",
+            title = if (isStart) stringResource(R.string.time_picker_select_start) else stringResource(R.string.time_picker_select_end),
             initialHour = dialogMins / 60,
             initialMinute = dialogMins % 60,
             onDismiss = { pickingField = null },
@@ -1704,7 +1835,11 @@ private fun WeekDaySelectionList(
                 wDays.filter { !it.isWeekend }.ifEmpty { wDays }
             }
             val allSelected = selectableForAll.all { checkedMap[it.dateFi] == true }
-            val selectLabel = if (!includeWeekendsInSelectAll && hasWeekends) "Valitse arkipäivät" else "Valitse kaikki"
+            val selectLabel = if (!includeWeekendsInSelectAll && hasWeekends) {
+                stringResource(R.string.action_select_weekdays)
+            } else {
+                stringResource(R.string.action_select_all)
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(KaunokkiDimens.ControlRadius),
@@ -1717,7 +1852,7 @@ private fun WeekDaySelectionList(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Viikko $wNum",
+                            text = stringResource(R.string.week_number_label, wNum),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -1732,7 +1867,7 @@ private fun WeekDaySelectionList(
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                         ) {
-                            Text(if (allSelected) "Tyhjennä" else selectLabel, style = MaterialTheme.typography.labelMedium)
+                            Text(if (allSelected) stringResource(R.string.action_clear) else selectLabel, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     wDays.forEach { d ->

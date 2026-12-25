@@ -60,6 +60,9 @@ import fi.kaunokki.v2.ui.theme.LocalKaunokkiColors
 import fi.kaunokki.v2.ui.theme.resolveChildPalette
 import kotlinx.coroutines.delay
 import java.time.Instant
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
 
 @Composable
 internal fun PendingSaveRetryCard(
@@ -86,7 +89,7 @@ internal fun PendingSaveRetryCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Tallennus odottaa yhteyttä",
+                    text = stringResource(R.string.pending_save_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -109,14 +112,17 @@ internal fun PendingSaveRetryCard(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(if (isBusy) "Tallennetaan..." else "Yritä uudelleen", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isBusy) stringResource(R.string.pending_save_saving) else stringResource(R.string.action_retry),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 OutlinedButton(
                     onClick = onDismiss,
                     enabled = !isBusy,
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Hylkää", color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(stringResource(R.string.action_dismiss), color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
         }
@@ -157,7 +163,7 @@ internal fun CalendarWeekHeaderRow(
                     Spacer(Modifier.width(5.dp))
                 }
                 Text(
-                    text = "Viikko $weekNumber",
+                    text = stringResource(R.string.week_number_label, weekNumber),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (allLocked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimaryContainer
@@ -167,7 +173,7 @@ internal fun CalendarWeekHeaderRow(
 
         if (allLocked) {
             KaunokkiBadge(
-                text = "Lukittu",
+                text = stringResource(R.string.status_locked),
                 containerColor = kk.lockedDayTint,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 borderColor = kk.subtleBorder,
@@ -176,7 +182,7 @@ internal fun CalendarWeekHeaderRow(
             )
         } else if (hasLockWindowOpenDays) {
             KaunokkiBadge(
-                text = "Lukittuu pian",
+                text = stringResource(R.string.status_locking_soon),
                 containerColor = kk.warnContainer,
                 contentColor = kk.warnOnContainer,
                 borderColor = kk.warnBorder,
@@ -197,10 +203,37 @@ internal fun CalendarWeekHeaderRow(
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("Kopioi ed. vko", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.action_copy_prev_week_short), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
+}
+
+@Composable
+private fun rememberLockCountdownTriple(
+    shortestLockTime: String,
+    lockCutoffHour: Int
+): Triple<String?, String?, String?> {
+    val triple by produceState(
+        initialValue = Triple(
+            TimeFormatHelper.formatLockCountdown(shortestLockTime, lockCutoffHour),
+            TimeFormatHelper.formatLockCountdownDuration(shortestLockTime, lockCutoffHour),
+            TimeFormatHelper.formatLockDeadline(shortestLockTime, lockCutoffHour)
+        ),
+        key1 = shortestLockTime,
+        key2 = lockCutoffHour
+    ) {
+        while (true) {
+            val now = Instant.now()
+            value = Triple(
+                TimeFormatHelper.formatLockCountdown(shortestLockTime, lockCutoffHour, now),
+                TimeFormatHelper.formatLockCountdownDuration(shortestLockTime, lockCutoffHour, now),
+                TimeFormatHelper.formatLockDeadline(shortestLockTime, lockCutoffHour, now)
+            )
+            delay(60_000L)
+        }
+    }
+    return triple
 }
 
 @Composable
@@ -208,20 +241,8 @@ private fun rememberLockCountdownPair(
     shortestLockTime: String,
     lockCutoffHour: Int
 ): Pair<String?, String?> {
-    val pair by produceState(
-        initialValue = TimeFormatHelper.formatLockCountdown(shortestLockTime, lockCutoffHour) to
-            TimeFormatHelper.formatLockDeadline(shortestLockTime, lockCutoffHour),
-        key1 = shortestLockTime,
-        key2 = lockCutoffHour
-    ) {
-        while (true) {
-            val now = Instant.now()
-            value = TimeFormatHelper.formatLockCountdown(shortestLockTime, lockCutoffHour, now) to
-                TimeFormatHelper.formatLockDeadline(shortestLockTime, lockCutoffHour, now)
-            delay(60_000L)
-        }
-    }
-    return pair
+    val (countdown, _, deadline) = rememberLockCountdownTriple(shortestLockTime, lockCutoffHour)
+    return countdown to deadline
 }
 
 @Composable
@@ -231,19 +252,19 @@ internal fun LockBoundaryDividerRow(
     lockCutoffHour: Int
 ) {
     val kk = LocalKaunokkiColors.current
-    val (countdownLabel, lockDeadlineLabel) = if (isPrimaryLockEdge) {
-        rememberLockCountdownPair(shortestLockTime, lockCutoffHour)
+    val (countdownLabel, countdownDuration, lockDeadlineLabel) = if (isPrimaryLockEdge) {
+        rememberLockCountdownTriple(shortestLockTime, lockCutoffHour)
     } else {
-        null to null
+        Triple(null, null, null)
     }
 
     if (isPrimaryLockEdge) {
         val subtitle = when {
-            lockDeadlineLabel != null && countdownLabel != null ->
-                "Seuraava lukitus $lockDeadlineLabel · ${countdownLabel.removePrefix("Lukittuu ")}"
+            lockDeadlineLabel != null && countdownDuration != null ->
+                stringResource(R.string.lock_edge_next_with_countdown, lockDeadlineLabel, countdownDuration)
             countdownLabel != null -> countdownLabel
-            lockDeadlineLabel != null -> "Seuraava lukitus $lockDeadlineLabel"
-            else -> "Tästä eteenpäin hoitoajat ja vapaat ovat muokattavissa"
+            lockDeadlineLabel != null -> stringResource(R.string.lock_edge_next, lockDeadlineLabel)
+            else -> stringResource(R.string.lock_edge_editable_hint)
         }
         Surface(
             color = kk.warnContainer,
@@ -274,7 +295,7 @@ internal fun LockBoundaryDividerRow(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Lukittu jakso päättyy · Avoimet päivät alkavat",
+                        text = stringResource(R.string.lock_edge_primary_title),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = kk.warnOnContainer
@@ -319,7 +340,7 @@ internal fun LockBoundaryDividerRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Lukittuva jakso päättyy · Myöhemmät avoimet viikot",
+                    text = stringResource(R.string.lock_edge_window_title),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = badgeFg
@@ -364,7 +385,7 @@ internal fun PinnedMonthlyHoursBar(
     }
 
     val usedLabel = if (summary.isOfficialSummary && !summary.serverSpentLabel.isNullOrBlank()) {
-        summary.serverSpentLabel
+        TimeFormatHelper.normalizeDurationUnits(summary.serverSpentLabel)
     } else {
         TimeFormatHelper.formatHoursMinutes(summary.displayUsedMinutes)
     }
@@ -405,7 +426,7 @@ internal fun PinnedMonthlyHoursBar(
                 Spacer(Modifier.width(4.dp))
                 Icon(
                     imageVector = if (expanded) KaunokkiIcons.ExpandLess else KaunokkiIcons.ExpandMore,
-                    contentDescription = if (expanded) "Pienennä" else "Laajenna",
+                    contentDescription = if (expanded) stringResource(R.string.action_minimize) else stringResource(R.string.action_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -442,7 +463,7 @@ internal fun PinnedMonthlyHoursBar(
                 if (isAllChildrenMode && children.size > 1 && childMonthSummaries.isNotEmpty() && childPalettes.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Lapsikohtainen kertymä",
+                            text = stringResource(R.string.hours_bar_child_breakdown),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -458,8 +479,12 @@ internal fun PinnedMonthlyHoursBar(
                                 val cRatio = if (cLimitMins > 0 && cSum.spentMinutes >= 0) {
                                     (cSum.spentMinutes.toFloat() / cLimitMins.toFloat()).coerceIn(0.03f, 1f)
                                 } else 0f
-                                val cUsed = cSum.spentLabel.ifBlank {
-                                    if (cSum.spentMinutes >= 0) TimeFormatHelper.formatHoursMinutes(cSum.spentMinutes) else "—"
+                                val cUsed = if (cSum.spentLabel.isNotBlank()) {
+                                    TimeFormatHelper.normalizeDurationUnits(cSum.spentLabel)
+                                } else if (cSum.spentMinutes >= 0) {
+                                    TimeFormatHelper.formatHoursMinutes(cSum.spentMinutes)
+                                } else {
+                                    "—"
                                 }
                                 Column(
                                     modifier = Modifier
@@ -524,7 +549,7 @@ internal fun PinnedMonthlyHoursBar(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = summary.serverPaymentCategory ?: "Kuukauden erittely",
+                            text = summary.serverPaymentCategory ?: stringResource(R.string.hours_bar_month_breakdown),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -537,14 +562,14 @@ internal fun PinnedMonthlyHoursBar(
                                 enabled = canPrev,
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(KaunokkiIcons.ChevronLeft, contentDescription = "Edellinen kuukausi")
+                                Icon(KaunokkiIcons.ChevronLeft, contentDescription = stringResource(R.string.month_prev_cd))
                             }
                             IconButton(
                                 onClick = { if (canNext) onSelectMonth(availableMonths[currentIdx + 1]) },
                                 enabled = canNext,
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(KaunokkiIcons.ChevronRight, contentDescription = "Seuraava kuukausi")
+                                Icon(KaunokkiIcons.ChevronRight, contentDescription = stringResource(R.string.month_next_cd))
                             }
                         }
                     }
@@ -563,18 +588,18 @@ internal fun PinnedMonthlyHoursBar(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     HoursStatPill(
-                        label = "Varattu",
+                        label = stringResource(R.string.hours_stat_reserved),
                         value = TimeFormatHelper.formatHoursDecimal(summary.reservedMinutes),
                         modifier = Modifier.weight(1f)
                     )
                     HoursStatPill(
-                        label = "Toteutunut",
+                        label = stringResource(R.string.hours_stat_actual),
                         value = TimeFormatHelper.formatHoursDecimal(summary.actualMinutes),
                         modifier = Modifier.weight(1f)
                     )
                     HoursStatPill(
-                        label = "Hoito / Vapaa",
-                        value = "${summary.careDaysCount} / ${summary.freeDaysCount} pv",
+                        label = stringResource(R.string.hours_stat_care_free),
+                        value = stringResource(R.string.hours_stat_days_pair, summary.careDaysCount, summary.freeDaysCount),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -589,15 +614,19 @@ internal fun PinnedMonthlyHoursBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (summary.isOfficialSummary) "DaisyFamilyn kertymä ($pct %)" else "Kertymä ($pct %)",
+                            text = if (summary.isOfficialSummary) {
+                                stringResource(R.string.hours_bar_official_pct, pct)
+                            } else {
+                                stringResource(R.string.hours_bar_estimated_pct, pct)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = if (remaining >= 0) {
-                                "Jäljellä ${TimeFormatHelper.formatHoursMinutes(remaining)}"
+                                stringResource(R.string.hours_bar_remaining, TimeFormatHelper.formatHoursMinutes(remaining))
                             } else {
-                                "Yli ${TimeFormatHelper.formatHoursMinutes(-remaining)}"
+                                stringResource(R.string.hours_bar_over, TimeFormatHelper.formatHoursMinutes(-remaining))
                             },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
@@ -626,9 +655,9 @@ internal fun PinnedMonthlyHoursBar(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (hasLimit) {
-                                    "Kuukauden tuntiraja (${summary.effectiveHourLimit} h) ylittyy"
+                                    stringResource(R.string.hours_bar_warn_limit, summary.effectiveHourLimit)
                                 } else {
-                                    "DaisyFamily ilmoittaa kuukauden hoitoaikojen ylityksestä"
+                                    stringResource(R.string.hours_bar_warn_server)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -686,7 +715,12 @@ internal fun CalendarHeroCard(
     ) {
         if (state.missingCount > 0) {
             val includeWk = state.includeWeekendsEffective
-            val dayWord = if (includeWk) "päivää" else "arkipäivää"
+            val missingHeadline = if (includeWk) {
+                pluralStringResource(R.plurals.calendar_missing_days, state.missingCount, state.missingCount)
+            } else {
+                pluralStringResource(R.plurals.calendar_missing_weekdays, state.missingCount, state.missingCount)
+            }
+            val lockDetailText = countdownLabel ?: lockDeadlineLabel?.let { stringResource(R.string.calendar_locks_at, it) }
             Surface(
                 onClick = onMarkFreeClick,
                 color = kk.warnContainer,
@@ -707,13 +741,13 @@ internal fun CalendarHeroCard(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Puuttuu ${state.missingCount} $dayWord",
+                            text = missingHeadline,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = kk.warnOnContainer
                         )
                         val detail = listOfNotNull(
-                            countdownLabel ?: lockDeadlineLabel?.let { "Lukittuu $it" },
+                            lockDetailText,
                             state.missingPeriodLabel.takeIf { it.isNotBlank() }
                         ).joinToString(" · ")
                         if (detail.isNotBlank()) {
@@ -725,7 +759,7 @@ internal fun CalendarHeroCard(
                         }
                     }
                     Text(
-                        text = "Merkitse →",
+                        text = stringResource(R.string.calendar_hero_mark_action),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = kk.warnOnContainer
@@ -743,6 +777,8 @@ internal fun CalendarQuickActionPill(
     accent: AccentPalette,
     onClick: () -> Unit,
     subtle: Boolean = false,
+    compact: Boolean = false,
+    contentDescription: String = label,
     modifier: Modifier = Modifier
 ) {
     val kk = LocalKaunokkiColors.current
@@ -772,42 +808,81 @@ internal fun CalendarQuickActionPill(
         border = BorderStroke(if (subtle) 0.8.dp else 1.dp, effectiveBorder),
         modifier = modifier
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(bgBrush)
-                .drawBehind {
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            0.0f to Color.Transparent,
-                            0.3f to kk.cardSheenTop,
-                            0.7f to kk.cardSheenTop,
-                            1.0f to Color.Transparent
-                        ),
-                        start = Offset(0f, 0.8f),
-                        end = Offset(size.width, 0.8f),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
-                .padding(horizontal = 4.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = effectiveIconTint,
-                modifier = Modifier.size(19.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (subtle) FontWeight.Normal else FontWeight.SemiBold,
-                color = effectiveLabelColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (compact) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bgBrush)
+                    .drawBehind {
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                0.0f to Color.Transparent,
+                                0.3f to kk.cardSheenTop,
+                                0.7f to kk.cardSheenTop,
+                                1.0f to Color.Transparent
+                            ),
+                            start = Offset(0f, 0.8f),
+                            end = Offset(size.width, 0.8f),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = effectiveIconTint,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (subtle) FontWeight.Normal else FontWeight.SemiBold,
+                    color = effectiveLabelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bgBrush)
+                    .drawBehind {
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                0.0f to Color.Transparent,
+                                0.3f to kk.cardSheenTop,
+                                0.7f to kk.cardSheenTop,
+                                1.0f to Color.Transparent
+                            ),
+                            start = Offset(0f, 0.8f),
+                            end = Offset(size.width, 0.8f),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                    .padding(horizontal = 4.dp, vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = effectiveIconTint,
+                    modifier = Modifier.size(19.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (subtle) FontWeight.Normal else FontWeight.SemiBold,
+                    color = effectiveLabelColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

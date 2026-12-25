@@ -45,13 +45,22 @@ import fi.kaunokki.v2.ui.theme.KaunokkiCard
 import fi.kaunokki.v2.ui.theme.KaunokkiDimens
 import fi.kaunokki.v2.ui.theme.KaunokkiIcons
 import fi.kaunokki.v2.ui.theme.LocalKaunokkiColors
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import fi.kaunokki.v2.R
+import androidx.compose.ui.graphics.vector.ImageVector
+import fi.kaunokki.v2.data.TimeFormatHelper
+import fi.kaunokki.v2.ui.state.KaunokkiUiState
 
 @Composable
 internal fun CalendarDayMealStrip(
     mealMenu: DayMealMenu,
     careIntervals: List<CareTimeInterval> = emptyList(),
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerColor: Color = Color.Transparent,
+    compactFullWidth: Boolean = false
 ) {
     val summaries = remember(mealMenu, careIntervals) {
         mealMenu.mainMealSummaries(careIntervals)
@@ -59,25 +68,41 @@ internal fun CalendarDayMealStrip(
     if (summaries.isEmpty()) return
     val kk = LocalKaunokkiColors.current
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (containerColor != Color.Transparent) Modifier.background(containerColor) else Modifier
+            )
+    ) {
         HorizontalDivider(
-            color = kk.subtleBorder.copy(alpha = 0.65f),
-            modifier = Modifier.padding(top = 6.dp, bottom = 5.dp)
+            thickness = 0.8.dp,
+            color = kk.subtleBorder.copy(alpha = 0.7f),
+            modifier = if (compactFullWidth) Modifier.fillMaxWidth() else Modifier.padding(top = 4.dp, bottom = 3.dp)
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onClick)
-                .padding(vertical = 2.dp),
+                .then(
+                    if (compactFullWidth) {
+                        Modifier
+                            .clickable(onClick = onClick)
+                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onClick)
+                            .padding(vertical = 2.dp)
+                    }
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = KaunokkiIcons.Restaurant,
-                contentDescription = "Ruokalista",
+                contentDescription = stringResource(R.string.meal_menu_title),
                 tint = kk.accentAmber.content,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(13.dp)
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -99,6 +124,117 @@ internal fun CalendarDayMealStrip(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.size(14.dp)
             )
+        }
+    }
+}
+
+internal data class MissingMealNotice(
+    val label: String,
+    val isError: Boolean = false,
+    val onAction: (() -> Unit)? = null,
+    val actionIcon: ImageVector? = null
+)
+
+@Composable
+internal fun resolveMissingMealNotice(
+    state: KaunokkiUiState,
+    day: CalendarDay,
+    todayIso: String,
+    currentWeekKey: String,
+    weeksWithMealMenu: Set<String>,
+    onRetryMealMenu: () -> Unit,
+    onOpenSettings: () -> Unit
+): MissingMealNotice? {
+    val showMealForDay = state.mealMenuEnabled &&
+        (state.mealMenuShowOnFreeDays || (day.hasAnyCareTime && !day.isSick && !day.isAbsent))
+    if (!showMealForDay || state.mealMenuDays[day.dateIso] != null || state.mealMenuLoading) return null
+    if (day.dateIso < todayIso) return null
+    val dayWeekKey = TimeFormatHelper.isoWeekKey(day.dateIso, day.weekNumber)
+    if (dayWeekKey != currentWeekKey && dayWeekKey !in weeksWithMealMenu) return null
+
+    return when {
+        !state.isDemoMode && state.mealMenuEffectiveUrl.isBlank() -> MissingMealNotice(
+            label = stringResource(R.string.meal_menu_missing_url_short),
+            isError = true,
+            onAction = onOpenSettings,
+            actionIcon = KaunokkiIcons.ChevronRight
+        )
+        !state.mealMenuError.isNullOrBlank() -> MissingMealNotice(
+            label = stringResource(R.string.meal_menu_fetch_failed_short),
+            isError = true,
+            onAction = onRetryMealMenu,
+            actionIcon = KaunokkiIcons.Refresh
+        )
+        else -> MissingMealNotice(
+            label = stringResource(R.string.meal_menu_not_found),
+            isError = false,
+            onAction = null,
+            actionIcon = null
+        )
+    }
+}
+
+@Composable
+internal fun CalendarDayMissingMealStrip(
+    notice: MissingMealNotice,
+    modifier: Modifier = Modifier,
+    containerColor: Color = Color.Transparent
+) {
+    val kk = LocalKaunokkiColors.current
+    val iconTint = if (notice.isError) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
+    }
+    val textTint = if (notice.isError) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (containerColor != Color.Transparent) Modifier.background(containerColor) else Modifier
+            )
+    ) {
+        HorizontalDivider(
+            thickness = 0.8.dp,
+            color = kk.subtleBorder.copy(alpha = 0.7f),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (notice.onAction != null) Modifier.clickable(onClick = notice.onAction) else Modifier
+                )
+                .padding(horizontal = 11.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = if (notice.isError) KaunokkiIcons.Warning else KaunokkiIcons.Restaurant,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = notice.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = textTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (notice.actionIcon != null) {
+                Icon(
+                    imageVector = notice.actionIcon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
         }
     }
 }
@@ -145,7 +281,7 @@ fun MealMenuDaySheet(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Ruokalista · ${day.weekdayShort} ${day.dateFi}",
+                        text = stringResource(R.string.meal_menu_day_title, day.weekdayShort, day.dateFi),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -217,7 +353,10 @@ fun MealMenuDaySheet(
                     onClick = { showIngredients = !showIngredients },
                     modifier = Modifier.align(Alignment.Start)
                 ) {
-                    Text(if (showIngredients) "Piilota ainesosat" else "Näytä ainesosat")
+                    Text(
+                        if (showIngredients) stringResource(R.string.meal_menu_hide_ingredients)
+                        else stringResource(R.string.meal_menu_show_ingredients)
+                    )
                 }
             }
 
@@ -233,7 +372,7 @@ fun MealMenuDaySheet(
                 ) {
                     Icon(KaunokkiIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Päivitä")
+                    Text(stringResource(R.string.action_refresh))
                 }
                 if (sourceUrl.isNotBlank()) {
                     OutlinedButton(
@@ -243,7 +382,7 @@ fun MealMenuDaySheet(
                     ) {
                         Icon(KaunokkiIcons.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Lähdesivu")
+                        Text(stringResource(R.string.meal_menu_source_page))
                     }
                 }
             }

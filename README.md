@@ -1,28 +1,26 @@
 # Kaunokki
 
-`Kaunokki = kasvitieteellinen yleisnimi asterikasvien (Asteraceae, engl. daisy family) heimoon kuuluvan Centaurea-suvun kasveille.`
-
-
 Epävirallinen, natiivi Android-asiakassovellus (Kotlin + Jetpack Compose + Material 3) DaisyFamily-varhaiskasvatuspalvelun käyttöön suoralla REST API -tuella (`GET`/`POST`).
 
 Tämä julkinen repositorio on julkaistu sovelluksen toteutuksen, tietoturvan ja tietosuojan tarkastelua varten (source-available, ei avointa lähdekoodia — katso `LICENSE`).
 
 Käyttöön tarvitset DaisyFamily-käyttäjätunnuksen ja salasanan. Suomi.fi-tunnistautuminen ei ole tuettu natiivisovelluksessa.
 
-## Ominaisuudet (v0.8.47)
-- **Teemat:** järjestelmä / vaalea / tumma / puhdasmusta AMOLED.
-- **Hoitoaikakalenteri:** 00–24-aikajanapalkki, pyhäpäivä- ja hyvityspäivämerkinnät, puuttuvien vuorojen muistutus, monilapsituki, pikavaraus (vuoropohjat, oma aika, vapaapäivä), monipäivävaraus pitkällä painalluksella, **Merkitse vapaiksi**, **Moniviikkokopiointi** (lähde 1–4 vk sitten, toisto 1–4 vk) sekä toteuma vs. varaus -erotus päiväkortissa.
-- **Päiväkodin ruokalista (valinnainen):** tuki CGI Aromi - ja Jamix-palveluille. Näyttää päiväkortissa hoitoajan pääruoat (lounas / päivällinen) ja napauttamalla koko päivän ateriat. Ajantasainen kuntalista voidaan hakea julkisesta `meal-menu-presets.json`-tiedostosta.
+## Ominaisuudet (v0.8.63)
+- **Teemat ja mukautuva vaakatasotuki:** järjestelmä / vaalea / tumma / puhdasmusta AMOLED; pystyasennossa alapalkki (`NavigationBar`), vaakatasossa vasemman reunan sivupalkki (`NavigationRail`), kahden palstan kuukausiruudukko, list–detail-viestinäkymä sekä responsiiviset ruudukot.
+- **Hoitoaikakalenteri:** 00–24-aikajanapalkki väritetyllä toteuma vs. varaus -erotuksella ja kompaktilla toteumabadgella, pyhäpäivä- ja hyvityspäivämerkinnät, puuttuvien vuorojen muistutus, monilapsituki, pikavaraus (vuoropohjat, oma aika, vapaapäivä), monipäivävaraus pitkällä painalluksella, **Merkitse vapaiksi** sekä **Moniviikkokopiointi** (lähde 1–4 vk sitten, toisto 1–4 vk).
+- **Päiväkodin ruokalista (valinnainen):** tuki CGI Aromi- ja Jamix-palveluille. Näyttää päiväkortissa hoitoajan pääruoat (lounas / päivällinen) ja napauttamalla koko päivän ateriat. Ajantasainen kuntalista haetaan julkisesta `meal-menu-presets.json`-tiedostosta vain tarvittaessa (jos kunnan ruokalistaa ei vielä löydy tai haku epäonnistuu).
 - **Ilmoitukset:** haku `/api/bulletinboards?type=parent` -rajapinnasta, kuittaus/pienennys, kopiointi ja jako.
 - **Viestit:** saapuneet-lista haulla, ketjun lukija kuplamuodossa, uuden viestin lähetys, vastaaminen, ketjun/viestin kopiointi ja jako, liitetiedostojen tilapäinen avaus ja **Merkitse kaikki luetuiksi**.
-- **Lisää-keskus:** päiväkotitiedot (soitto-, sähköposti- ja karttalinkit), keskusteluajat, pedagoginen dokumentaatio (kuvien katselu, jako ja tallennus galleriaan Android 10+) sekä VASU (osion tai koko suunnitelman kopiointi/jako).
-- **Taustamuistutukset ja demotila:** `WorkManager`-pohjaiset valinnaiset ilmoitukset sekä verkkoyhteydetön demotila keksityllä esimerkkidatalla.
+- **Päiväkoti-välilehti:** päiväkotitiedot (soitto-, sähköposti- ja karttalinkit), keskusteluajat, pedagoginen dokumentaatio (kuvien katselu, jako ja tallennus galleriaan Android 10+) sekä VASU (osion tai koko suunnitelman kopiointi/jako).
+- **Asetukset & taustamuistutukset:** oikean yläkulman `⋮`-valikosta avautuvat asetukset (kokoontaitettavat lisäasetukset), `WorkManager`-pohjaiset valinnaiset ilmoitukset sekä verkkoyhteydetön demotila keksityllä esimerkkidatalla.
 
 ## Tietoturva ja tietosuoja lyhyesti
 Katso tarkempi kuvaus tiedostosta [`PRIVACY.MD`](PRIVACY.MD).
-- **Ei omaa taustapalvelinta eikä analytiikkaa:** data liikkuu HTTPS-yhteydellä suoraan käyttäjän valitseman kunnan DaisyFamily-palvelimelle (sekä valinnaisen ruokalistaominaisuuden ollessa päällä julkiseen ruokalistapalveluun ja GitHubin `meal-menu-presets.json`-tiedostoon).
+- **Ei omaa taustapalvelinta eikä analytiikkaa:** kaikki tietoliikenne (mukaan lukien kuvien lataus) kulkee HTTPS-yhteydellä suoraan käyttäjän valitseman kunnan DaisyFamily-palvelimelle sekä valinnaisen ruokalistaominaisuuden ollessa päällä julkiseen ruokalistapalveluun ja tarvittaessa GitHubin `meal-menu-presets.json`-tiedostoon.
 - **Salaus laitteella:** kirjautumistiedot ja istuntotunnus (`KaunokkiStore.kt`) sekä offline-välimuistit (`KaunokkiCache.kt`, `*.enc`) salataan `AndroidKeyStore` AES-256-GCM -avaimella (`KaunokkiCrypto.kt`).
-- **Istuntoevästeet ja `Authorization`:** pidetään vain keskusmuistissa (`KaunokkiCookieJar.kt`); `Authorization`-otsikko lähetetään vain aktiiviseen DaisyFamily-isäntään.
+- **Istuntoevästeet ja `Authorization`:** pidetään vain keskusmuistissa (`KaunokkiCookieJar.kt`); otsikot lähetetään vain kulloisenkin isännän mukaan ilman automaattisia uudelleenohjausvuotoja.
+- **Kohtelias verkkokäyttäytyminen:** HTTP `429` (`Retry-After`) -rajoitusten kunnioitus, asteittainen odotusaika taustavirheille, taustahaun keskeytys kirjautumisvirheessä sekä 2 Mt kokoraja ruokalistahaussa.
 - **Vähäiset luvat ja estetty varmuuskopiointi:** vain `INTERNET`, `POST_NOTIFICATIONS` ja `RECEIVE_BOOT_COMPLETED`, sekä `android:allowBackup="false"`.
 - **Tilapäiset liitteet ja jaettavat kuvat:** rajattu `FileProvider`-polku (`cacheDir/shared_files/`, `exported="false"`), 1 tunnin siivousraja ja poisto uloskirjautuessa.
 
