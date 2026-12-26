@@ -386,12 +386,7 @@ fun SingleDayBookingSheet(
                     day.effectiveCareIntervals.sumOf { it.durationMinutes }
                 }
                 val diffSuffix = if (actualMins > 0 && resMins > 0) {
-                    val d = actualMins - resMins
-                    when {
-                        d > 0 -> " (+${TimeFormatHelper.formatHoursMinutes(d)})"
-                        d < 0 -> " (−${TimeFormatHelper.formatHoursMinutes(-d)})"
-                        else -> " (±0 min)"
-                    }
+                    " (${TimeFormatHelper.formatSignedDuration(actualMins - resMins)})"
                 } else ""
                 Text(
                     text = stringResource(R.string.booking_actual_line, day.actualIn ?: "?", day.actualOut ?: "?", diffSuffix),

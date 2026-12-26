@@ -58,7 +58,6 @@ import fi.kaunokki.v2.ui.theme.KaunokkiIcons
 import fi.kaunokki.v2.ui.theme.LocalKaunokkiColors
 import fi.kaunokki.v2.ui.theme.resolveChildPalette
 import java.time.LocalDate
-import kotlin.math.abs
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.unit.sp
 import fi.kaunokki.v2.data.DiffBarSegment
@@ -839,19 +838,6 @@ private fun MultiChildDayEntryRow(
     }
 }
 
-private fun formatDiffMinutesLabel(diffMinutes: Int): String {
-    if (diffMinutes == 0) return "±0 min"
-    val a = abs(diffMinutes)
-    val h = a / 60
-    val m = a % 60
-    val mag = when {
-        h > 0 && m > 0 -> "$h h $m min"
-        h > 0 -> "$h h"
-        else -> "$m min"
-    }
-    return if (diffMinutes > 0) "+$mag" else "−$mag"
-}
-
 private data class ActualDiffVisual(
     val hasBoth: Boolean,
     val hasDiff: Boolean,
@@ -895,7 +881,7 @@ private fun resolveActualDiffVisual(
     return ActualDiffVisual(
         hasBoth = hasBoth,
         hasDiff = hasDiff,
-        diffLabel = if (hasDiff) formatDiffMinutesLabel(diffMinutes) else "",
+        diffLabel = if (hasDiff) TimeFormatHelper.formatSignedDuration(diffMinutes) else "",
         containerColor = container,
         contentColor = content,
         borderColor = border

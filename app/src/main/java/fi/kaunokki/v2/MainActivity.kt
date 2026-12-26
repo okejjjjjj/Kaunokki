@@ -99,6 +99,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import fi.kaunokki.v2.data.KaunokkiStrings
+import android.content.Context
+import fi.kaunokki.v2.data.KaunokkiLocaleHelper
 
 class MainActivity : ComponentActivity() {
 
@@ -108,11 +110,14 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { /* handled */ }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(KaunokkiLocaleHelper.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         KaunokkiStrings.init(applicationContext)
         enableEdgeToEdge()
-        ensureNotificationPermission()
 
         intent?.getStringExtra(ReminderWorker.EXTRA_TARGET_DESTINATION)?.let { target ->
             viewModel.handleNotificationDestination(target)
@@ -122,6 +127,28 @@ class MainActivity : ComponentActivity() {
             val themeMode by remember(viewModel) {
                 viewModel.ui.map { it.themeMode }.distinctUntilChanged()
             }.collectAsState(initial = viewModel.ui.value.themeMode)
+            var lastAppliedLang by remember { mutableStateOf(viewModel.ui.value.appLanguage) }
+            val currentLang by remember(viewModel) {
+                viewModel.ui.map { it.appLanguage }.distinctUntilChanged()
+            }.collectAsState(initial = viewModel.ui.value.appLanguage)
+            LaunchedEffect(currentLang) {
+                if (currentLang != lastAppliedLang) {
+                    lastAppliedLang = currentLang
+                    recreate()
+                }
+            }
+            var notifPermPrompted by rememberSaveable { mutableStateOf(false) }
+            val shouldRequestNotifPerm by remember(viewModel) {
+                viewModel.ui
+                    .map { it.isLoggedIn && !it.isDemoMode && it.notificationsEnabled }
+                    .distinctUntilChanged()
+            }.collectAsState(initial = false)
+            LaunchedEffect(shouldRequestNotifPerm) {
+                if (shouldRequestNotifPerm && !notifPermPrompted) {
+                    notifPermPrompted = true
+                    ensureNotificationPermission()
+                }
+            }
             KaunokkiTheme(themeMode = themeMode) {
                 KaunokkiAppRoot(viewModel = viewModel)
             }
@@ -370,6 +397,7 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
                     state = state,
                     onBack = { settingsOverlayOpen = false },
                     onThemeModeChange = { viewModel.setThemeMode(it) },
+                    onAppLanguageChange = { viewModel.setAppLanguage(it) },
                     onWeekendsOverrideChange = { viewModel.setIncludeWeekendsOverride(it) },
                     onReminderHoursChange = { viewModel.setReminderHours(it) },
                     onMonthlyHourLimitChange = { viewModel.setMonthlyHourLimit(it) },
@@ -388,6 +416,7 @@ private fun KaunokkiAppRoot(viewModel: KaunokkiViewModel) {
                     onOpenChangePasswordBrowser = { openInBrowser("/settings") },
                     onMealMenuEnabledChange = { viewModel.setMealMenuEnabled(it) },
                     onMealMenuCustomUrlChange = { viewModel.setMealMenuCustomUrl(it) },
+                    onMealMenuKitchenChange = { viewModel.setMealMenuKitchen(it) },
                     onMealMenuOptionChange = { viewModel.setMealMenuOption(it) },
                     onMealMenuShowOnFreeDaysChange = { viewModel.setMealMenuShowOnFreeDays(it) },
                     onRefreshMealMenu = { viewModel.refreshMealMenu(force = true) },

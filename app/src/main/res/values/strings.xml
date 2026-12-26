@@ -432,7 +432,7 @@
     <string name="settings_meal_menu_days_count">%1$d pv</string>
     <string name="settings_meal_menu_custom_active">Käytössä oma ruokalistalinkki</string>
     <string name="settings_meal_menu_auto_source">Automaattinen lähde: %1$s (%2$s)</string>
-    <string name="settings_meal_menu_not_found_municipality">Kunnalle ei löytynyt ruokalistaa automaattisesti. Lisää Aromi- tai Jamix-linkki lisäasetuksista.</string>
+    <string name="settings_meal_menu_not_found_municipality">Kunnalle ei löytynyt ruokalistaa automaattisesti. Lisää Aromi-, Jamix- tai Mealdoo-linkki lisäasetuksista.</string>
     <string name="settings_meal_menu_group_label">Ruokalistaryhmä:</string>
     <string name="settings_advanced_title">Lisäasetukset</string>
     <string name="settings_meal_menu_advanced_sub_on">Vapaapäivät mukana · oma linkki</string>
@@ -442,7 +442,7 @@
     <string name="settings_meal_menu_free_days_title">Näytä myös vapaapäivinä</string>
     <string name="settings_meal_menu_free_days_sub">Kun pois päältä, ruokalista näkyy vain hoitopäivien korteissa</string>
     <string name="settings_meal_menu_custom_url_override">Oma ruokalistalinkki (valinnainen yliajo)</string>
-    <string name="settings_meal_menu_custom_url_required">Aromi- tai Jamix-ruokalistan osoite</string>
+    <string name="settings_meal_menu_custom_url_required">Aromi-, Jamix- tai Mealdoo-ruokalistan osoite</string>
     <string name="settings_meal_menu_refresh_list">Päivitä lista</string>
     <string name="settings_meal_menu_reset_auto">Palauta kunnan automaattinen lähde</string>
     <string name="settings_notifications_title">Ilmoitukset &amp; muistutukset</string>
@@ -768,7 +768,7 @@
     <string name="meal_err_rate_limit_wait">Ruokalistapalvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritä uudelleen noin %1$s kuluttua.</string>
     <string name="meal_err_rate_limit">Ruokalistapalvelin rajoittaa yhteydenottoja tilapäisesti (HTTP 429). Yritä myöhemmin uudelleen.</string>
     <string name="meal_err_http">Ruokalistapalvelin vastasi virheellä HTTP %1$d.</string>
-    <string name="meal_err_too_large">Ruokalistapalvelimen vastaus ylitti kokorajan (2 Mt).</string>
+    <string name="meal_err_too_large">Ruokalistapalvelimen vastaus ylitti kokorajan (12 Mt).</string>
     <string name="meal_err_too_many_redirects">Ruokalistan uudelleenohjauksia oli liikaa.</string>
     <string name="presets_err_https_only">Kuntalistan osoitteen on oltava HTTPS-osoite.</string>
     <string name="presets_err_redirect_https">Kuntalistan uudelleenohjaus ei käyttänyt HTTPS-yhteyttä.</string>
@@ -794,4 +794,51 @@
     <string name="template_default_day">Päivä</string>
     <string name="template_default_evening">Ilta</string>
     <string name="contact_email_subject">Kaunokki – yhteydenotto</string>
+
+    <!-- Dev meal menu preset picker & preview -->
+
+    <!-- Dev meal menu preset picker & preview (v0.8.65) -->
+
+    <!-- Dev meal menu preset picker & restaurant ID override (v0.8.65-v0.8.66) -->
+
+    <!-- Dev kitchen filter controls (v0.8.67) -->
+
+    <!-- Meal menu v0.8.68-0.8.69 -->
+    <string name="settings_meal_menu_url_municipality">Paikkakunta / lähde: %1$s</string>
+    <string name="settings_meal_menu_groups_show_all">Näytä kaikki (%1$d)</string>
+    <string name="settings_meal_menu_groups_daycare_only">Vain päivähoito</string>
+    <string name="settings_meal_menu_excerpt_title">Ote ruokalistasta</string>
+    <string name="settings_meal_menu_excerpt_empty">Ei ateriamerkintöjä</string>
+
+    <!-- Meal menu source picker (v0.8.70) -->
+    <string name="settings_meal_menu_pick_label">Valitse kunta / ruokalista</string>
+    <string name="settings_meal_menu_pick_auto">Automaattinen</string>
+    <string name="settings_meal_menu_pick_auto_with_name">Automaattinen (%1$s)</string>
+    <string name="settings_meal_menu_pick_custom">Oma linkki</string>
+    <string name="settings_meal_menu_pick_dialog_title">Valitse ruokalista</string>
+    <string name="settings_meal_menu_pick_search">Hae kuntaa...</string>
+
+    <!-- Meal menu kitchen/daycare picker (v0.8.71) -->
+    <string name="settings_meal_menu_kitchen_label">Päiväkoti / keittiö</string>
+    <string name="settings_meal_menu_kitchen_dialog_title">Valitse päiväkoti / keittiö</string>
+    <string name="settings_meal_menu_kitchen_search">Hae päiväkotia...</string>
+
+    <!-- Localization & cleanup (v0.8.73) -->
+    <string name="settings_language_title">Kieli</string>
+    <string name="settings_lang_system">Järjestelmä</string>
+    <string name="settings_lang_fi">Suomi</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_version_format">Kaunokki v%1$s (koontiversio %2$d)</string>
+    <string name="demo_site_name">Demo-kunta</string>
+    <string name="demo_username">demo.huoltaja</string>
+    <string name="meal_aromi_default_name">Aromi-ruokalista</string>
+    <string name="fallback_attachment_filename">liite</string>
+    <string name="fallback_image_filename">kaunokki_kuva</string>
+    <string name="common_no_matches">Ei osumia</string>
+
+    <!-- Mealdoo meal menu (v0.8.74) -->
+    <string name="meal_err_mealdoo_invalid_url">Mealdoo-osoitteesta puuttuu kunta, kohde tai ruokalistan nimi.</string>
+    <string name="meal_err_mealdoo_config">Mealdoo-palvelimen osoitetta ei saatu ladattua.</string>
+    <string name="meal_err_mealdoo_empty">Mealdoo-ruokalistalta ei löytynyt aterioita tälle tai seuraavalle viikolle.</string>
+    <string name="meal_mealdoo_default_name">Mealdoo-ruokalista</string>
 </resources>

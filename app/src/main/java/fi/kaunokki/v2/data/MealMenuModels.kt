@@ -6,6 +6,7 @@ enum class MealMenuProvider {
     NONE,
     AROMI,
     JAMIX,
+    MEALDOO,
     LINK
 }
 
@@ -70,7 +71,7 @@ data class DayMealMenu(
 
     private fun isDinnerSection(rawTitle: String): Boolean {
         val t = rawTitle.trim().lowercase()
-        return t.contains("päivällinen") || t.contains("paivallinen") || t.contains("middag")
+        return t.contains("päivällinen") || t.contains("paivallinen") || t.contains("middag") || t.contains("dinner")
     }
 
     private fun overlapsWindow(
@@ -111,6 +112,8 @@ data class MealMenuBundle(
     val selectedOptionId: String,
     val selectedOptionLabel: String,
     val availableOptions: List<MealMenuOption>,
+    val availableKitchens: List<MealMenuOption> = emptyList(),
+    val selectedKitchenId: String = "",
     val days: Map<String, DayMealMenu>,
     val fetchedAtEpochMs: Long
 )

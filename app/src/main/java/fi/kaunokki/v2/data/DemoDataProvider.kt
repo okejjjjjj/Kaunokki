@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
+import java.util.Locale
 
 object DemoDataProvider {
 
@@ -819,9 +820,18 @@ object DemoDataProvider {
         today: LocalDate = LocalDate.now(),
         optionId: String = "demo_vuorohoito"
     ): MealMenuBundle {
+        val isEn = Locale.getDefault().language.equals("en", ignoreCase = true)
         val start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val includeDinner = optionId == "demo_vuorohoito"
-        val lunchCycle = listOf(
+        val lunchCycle = if (isEn) listOf(
+            listOf(MealDish("Root vegetable & minced beef soup", listOf("L", "G", "M")), MealDish("Oat roll", listOf("L", "M"))),
+            listOf(MealDish("Chicken coconut sauce", listOf("L", "G", "M")), MealDish("Wholegrain oats", listOf("L", "G", "M")), MealDish("Cabbage & blackcurrant salad", listOf("L", "G", "M"))),
+            listOf(MealDish("Spinach pancakes", listOf("L")), MealDish("Mashed potatoes", listOf("L", "G")), MealDish("Lingonberry jam", listOf("L", "G", "M"))),
+            listOf(MealDish("Salmon balls", listOf("L", "G", "M")), MealDish("Boiled potatoes", listOf("L", "G", "M")), MealDish("Herb sour cream sauce", listOf("L", "G"))),
+            listOf(MealDish("Macaroni casserole", listOf("L")), MealDish("Grated carrot", listOf("L", "G", "M"))),
+            listOf(MealDish("Lemon baked fish", listOf("L", "G")), MealDish("Mashed potatoes", listOf("L", "G")), MealDish("Fresh cucumber", listOf("L", "G", "M"))),
+            listOf(MealDish("Chicken potato bake", listOf("L", "G")), MealDish("Tomato & lettuce salad", listOf("L", "G", "M")))
+        ) else listOf(
             listOf(MealDish("Juures-jauhelihakeitto", listOf("L", "G", "M")), MealDish("Kaurasämpylä", listOf("L", "M"))),
             listOf(MealDish("Kana-kookoskastike", listOf("L", "G", "M")), MealDish("Täysjyväkaura", listOf("L", "G", "M")), MealDish("Kaali-mustaherukkasalaatti", listOf("L", "G", "M"))),
             listOf(MealDish("Pinaattiohukainen", listOf("L")), MealDish("Perunasose", listOf("L", "G")), MealDish("Puolukkahilloke", listOf("L", "G", "M"))),
@@ -830,7 +840,13 @@ object DemoDataProvider {
             listOf(MealDish("Sitruunainen uunikala", listOf("L", "G")), MealDish("Perunasose", listOf("L", "G")), MealDish("Tuorekurkku", listOf("L", "G", "M"))),
             listOf(MealDish("Broilerikiusaus", listOf("L", "G")), MealDish("Tomaatti-jääsalaatti", listOf("L", "G", "M")))
         )
-        val snackCycle = listOf(
+        val snackCycle = if (isEn) listOf(
+            listOf(MealDish("Mango-peach yogurt", listOf("L", "G")), MealDish("Bell pepper strips", listOf("L", "G", "M"))),
+            listOf(MealDish("Rosehip-apple kissel", listOf("L", "G", "M")), MealDish("Rye bread", listOf("L", "M"))),
+            listOf(MealDish("Berry smoothie", listOf("L", "G")), MealDish("Oat roll", listOf("L", "M"))),
+            listOf(MealDish("Fruit salad", listOf("L", "G", "M")), MealDish("Sliced cucumber", listOf("L", "G", "M"))),
+            listOf(MealDish("Puffed rice & berry soup", listOf("L", "M")), MealDish("Banana", listOf("L", "G", "M")))
+        ) else listOf(
             listOf(MealDish("Mango-persikkajogurtti", listOf("L", "G")), MealDish("Paprikasuikale", listOf("L", "G", "M"))),
             listOf(MealDish("Ruusunmarja-omenakiisseli", listOf("L", "G", "M")), MealDish("Ruisleipä", listOf("L", "M"))),
             listOf(MealDish("Marjasmoothie", listOf("L", "G")), MealDish("Kaurasämpylä", listOf("L", "M"))),
@@ -843,23 +859,31 @@ object DemoDataProvider {
             val idx = offset.toInt()
             val meals = mutableListOf(
                 MealSection(
-                    title = "Aamupala",
+                    title = if (isEn) "Breakfast" else "Aamupala",
                     dishes = listOf(
-                        MealDish(if (idx % 2 == 0) "Kaurapuuro" else "Neljänviljanpuuro", listOf("L", "M")),
-                        MealDish("Marjasose", listOf("L", "G", "M")),
-                        MealDish("Tuorepala", listOf("L", "G", "M"))
+                        MealDish(
+                            if (isEn) (if (idx % 2 == 0) "Oatmeal" else "Four-grain porridge")
+                            else (if (idx % 2 == 0) "Kaurapuuro" else "Neljänviljanpuuro"),
+                            listOf("L", "M")
+                        ),
+                        MealDish(if (isEn) "Berry puree" else "Marjasose", listOf("L", "G", "M")),
+                        MealDish(if (isEn) "Fresh veggies" else "Tuorepala", listOf("L", "G", "M"))
                     )
                 ),
-                MealSection(title = "Lounas", dishes = lunchCycle[idx % lunchCycle.size]),
-                MealSection(title = "Välipala", dishes = snackCycle[idx % snackCycle.size])
+                MealSection(title = if (isEn) "Lunch" else "Lounas", dishes = lunchCycle[idx % lunchCycle.size]),
+                MealSection(title = if (isEn) "Snack" else "Välipala", dishes = snackCycle[idx % snackCycle.size])
             )
             if (includeDinner) {
                 meals.add(
                     MealSection(
-                        title = "Päivällinen",
+                        title = if (isEn) "Dinner" else "Päivällinen",
                         dishes = listOf(
-                            MealDish(if (idx % 2 == 0) "Pyttipannu" else "Perunavelli & juustosämpylä", listOf("L", "G")),
-                            MealDish("Tomaattiviipale", listOf("L", "G", "M"))
+                            MealDish(
+                                if (isEn) (if (idx % 2 == 0) "Potato & sausage hash" else "Potato soup & cheese roll")
+                                else (if (idx % 2 == 0) "Pyttipannu" else "Perunavelli & juustosämpylä"),
+                                listOf("L", "G")
+                            ),
+                            MealDish(if (isEn) "Tomato slices" else "Tomaattiviipale", listOf("L", "G", "M"))
                         )
                     )
                 )
@@ -867,14 +891,14 @@ object DemoDataProvider {
             days[d.toString()] = DayMealMenu(dateIso = d.toString(), meals = meals)
         }
         val opts = listOf(
-            MealMenuOption("demo_paivakoti", "Päiväkoti"),
-            MealMenuOption("demo_vuorohoito", "Vuorohoito")
+            MealMenuOption("demo_paivakoti", if (isEn) "Daycare" else "Päiväkoti"),
+            MealMenuOption("demo_vuorohoito", if (isEn) "Round-the-clock care" else "Vuorohoito")
         )
         val sel = opts.firstOrNull { it.id == optionId } ?: opts.last()
         return MealMenuBundle(
             provider = MealMenuProvider.AROMI,
             sourceUrl = "",
-            kitchenName = "Demo-kunnan päiväkodit",
+            kitchenName = if (isEn) "Demo Municipality Daycares" else "Demo-kunnan päiväkodit",
             selectedOptionId = sel.id,
             selectedOptionLabel = sel.label,
             availableOptions = opts,

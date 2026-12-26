@@ -183,6 +183,9 @@ class KaunokkiStore(context: Context) {
             .remove(KEY_BG_BACKOFF_UNTIL_MS)
             .remove(KEY_LAST_CONN_ERR_DATE)
             .remove(KEY_LAST_CONN_ERR_REASON)
+            .remove(KEY_MEAL_MENU_CUSTOM_URL)
+            .remove(KEY_MEAL_MENU_OPTION_ID)
+            .remove(KEY_MEAL_MENU_KITCHEN_ID)
             .apply()
     }
 
@@ -219,6 +222,15 @@ class KaunokkiStore(context: Context) {
 
     fun saveThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun getAppLanguage(): AppLanguage {
+        val raw = prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM.name) ?: AppLanguage.SYSTEM.name
+        return runCatching { AppLanguage.valueOf(raw) }.getOrDefault(AppLanguage.SYSTEM)
+    }
+
+    fun saveAppLanguage(language: AppLanguage) {
+        prefs.edit().putString(KEY_APP_LANGUAGE, language.name).commit()
     }
 
     fun getReminderHours(): Int = prefs.getInt(KEY_REMINDER_HOURS, 12).coerceIn(1, 72)
@@ -440,6 +452,11 @@ class KaunokkiStore(context: Context) {
         prefs.edit().putString(KEY_MEAL_MENU_OPTION_ID, optionId.trim()).apply()
     }
 
+    fun getMealMenuKitchenId(): String = prefs.getString(KEY_MEAL_MENU_KITCHEN_ID, "") ?: ""
+    fun saveMealMenuKitchenId(kitchenId: String) {
+        prefs.edit().putString(KEY_MEAL_MENU_KITCHEN_ID, kitchenId.trim()).apply()
+    }
+
     fun isMealMenuShowOnFreeDays(): Boolean = prefs.getBoolean(KEY_MEAL_MENU_SHOW_ON_FREE, false)
     fun saveMealMenuShowOnFreeDays(show: Boolean) {
         prefs.edit().putBoolean(KEY_MEAL_MENU_SHOW_ON_FREE, show).apply()
@@ -505,8 +522,10 @@ class KaunokkiStore(context: Context) {
         private const val KEY_MEAL_MENU_ENABLED = "meal_menu_enabled"
         private const val KEY_MEAL_MENU_CUSTOM_URL = "meal_menu_custom_url"
         private const val KEY_MEAL_MENU_OPTION_ID = "meal_menu_option_id"
+        private const val KEY_MEAL_MENU_KITCHEN_ID = "meal_menu_kitchen_id"
         private const val KEY_MEAL_MENU_SHOW_ON_FREE = "meal_menu_show_on_free_days"
         private const val KEY_MEAL_PRESETS_LAST_FETCH_MS = "meal_menu_presets_last_fetch_ms"
         private const val KEY_MEAL_PRESETS_ETAG = "meal_menu_presets_etag"
+        private const val KEY_APP_LANGUAGE = "app_language"
     }
 }

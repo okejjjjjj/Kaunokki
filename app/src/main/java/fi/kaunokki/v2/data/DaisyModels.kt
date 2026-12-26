@@ -17,6 +17,8 @@ import fi.kaunokki.v2.R
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
 
+enum class AppLanguage(val tag: String) { SYSTEM(""), FI("fi"), EN("en") }
+
 @Immutable
 data class ShiftTemplate(
     val id: String,
@@ -544,7 +546,6 @@ object TimeFormatHelper {
     private val apiDateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     private val shortDotFmt = DateTimeFormatter.ofPattern("d.M.")
     private val shortStampFmt = DateTimeFormatter.ofPattern("d.M. HH:mm")
-    private val LOCALE_FI = Locale.forLanguageTag("fi-FI")
     private val REGEX_HM = Regex("""(\d+)\s*(?:timmar|tim|t|h)\s*(\d+)\s*(?:min|m)\b""")
     private val REGEX_H_ONLY = Regex("""(\d+)\s*(?:timmar|tim|t|h)\b""")
     private val REGEX_M_ONLY = Regex("""(\d+)\s*(?:min|m)\b""")
@@ -585,10 +586,14 @@ object TimeFormatHelper {
         runCatching { LocalDate.parse(dateFi, apiDateFmt) }.getOrNull()
 
     fun isoWeekKey(dateIso: String, fallbackWeekNumber: Int): String {
-        val wkYear = runCatching {
-            LocalDate.parse(dateIso).get(WeekFields.ISO.weekBasedYear())
-        }.getOrNull()
-        return if (wkYear != null) "$wkYear-W$fallbackWeekNumber" else "W$fallbackWeekNumber"
+        val parsed = runCatching { LocalDate.parse(dateIso) }.getOrNull()
+        return if (parsed != null) {
+            val wkYear = parsed.get(WeekFields.ISO.weekBasedYear())
+            val wkNum = parsed.get(WeekFields.ISO.weekOfWeekBasedYear())
+            "$wkYear-W$wkNum"
+        } else {
+            "W$fallbackWeekNumber"
+        }
     }
 
     fun formatGuidedErrorMessage(raw: String): String {
@@ -866,7 +871,20 @@ object TimeFormatHelper {
     fun formatHoursDecimal(totalMinutes: Int): String {
         val safe = totalMinutes.coerceAtLeast(0)
         val hours = safe / 60.0
-        return String.format(LOCALE_FI, "%.1f h", hours)
+        return String.format(Locale.getDefault(), "%.1f h", hours)
+    }
+
+    fun formatSignedDuration(diffMinutes: Int): String {
+        if (diffMinutes == 0) return "±0 min"
+        val a = kotlin.math.abs(diffMinutes)
+        val h = a / 60
+        val m = a % 60
+        val mag = when {
+            h > 0 && m > 0 -> "$h h $m min"
+            h > 0 -> "$h h"
+            else -> "$m min"
+        }
+        return if (diffMinutes > 0) "+$mag" else "−$mag"
     }
 
     fun parseLockDate(shortestLock: String?): LocalDate? {

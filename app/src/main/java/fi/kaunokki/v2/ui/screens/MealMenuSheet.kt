@@ -145,9 +145,7 @@ internal fun resolveMissingMealNotice(
     onRetryMealMenu: () -> Unit,
     onOpenSettings: () -> Unit
 ): MissingMealNotice? {
-    val showMealForDay = state.mealMenuEnabled &&
-        (state.mealMenuShowOnFreeDays || (day.hasAnyCareTime && !day.isSick && !day.isAbsent))
-    if (!showMealForDay || state.mealMenuDays[day.dateIso] != null || state.mealMenuLoading) return null
+    if (!state.shouldShowMealMenuFor(day) || state.mealMenuDays[day.dateIso] != null || state.mealMenuLoading) return null
     if (day.dateIso < todayIso) return null
     val dayWeekKey = TimeFormatHelper.isoWeekKey(day.dateIso, day.weekNumber)
     if (dayWeekKey != currentWeekKey && dayWeekKey !in weeksWithMealMenu) return null

@@ -77,7 +77,7 @@ object KaunokkiShareHelper {
             val format = if (usePng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
             val quality = if (usePng) 100 else 95
 
-            val base = sanitizeBaseName(rawTitle, "kaunokki_kuva")
+            val base = sanitizeBaseName(rawTitle, KaunokkiStrings.get(R.string.fallback_image_filename).ifBlank { "kaunokki_image" })
             val name = "${base}.$ext"
             val outFile = AttachmentHelper.prepareTempShareFile(appCtx, name)
             FileOutputStream(outFile).use { out ->
@@ -116,7 +116,7 @@ object KaunokkiShareHelper {
             val mime = if (usePng) "image/png" else "image/jpeg"
             val format = if (usePng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
             val quality = if (usePng) 100 else 95
-            val base = sanitizeBaseName(rawTitle, "kaunokki_kuva")
+            val base = sanitizeBaseName(rawTitle, KaunokkiStrings.get(R.string.fallback_image_filename).ifBlank { "kaunokki_image" })
             val fileName = "${base}_${System.currentTimeMillis() % 100000}.$ext"
 
             val resolver = appCtx.contentResolver

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "presets": [
     {
       "subdomain": "akaa",
@@ -17,11 +17,24 @@
       "defaultOptionId": "c2613650-7c00-4d84-9d14-7400616ae3f4"
     },
     {
+      "subdomain": "hausjarvi",
+      "municipalityName": "Hausjärvi",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/hausjarviloppi/oitti/ruokalista"
+    },
+    {
       "subdomain": "hyvinkaa",
       "municipalityName": "Hyvinkää",
       "provider": "AROMI",
       "url": "https://menu.hus.fi/HUSAromieMenus/FI/Default/HYVINKAA/_/Page/home",
       "defaultOptionId": "d320940e-e93b-47cd-be21-a52834c5e9fe"
+    },
+    {
+      "subdomain": "jamsa",
+      "municipalityName": "Jämsä",
+      "provider": "JAMIX",
+      "url": "https://fi.jamix.cloud/apps/menu/?anro=96665&k=4&mt=3",
+      "defaultOptionId": "3"
     },
     {
       "subdomain": "joensuu",
@@ -32,11 +45,29 @@
       "roundTheClockOptionId": "5e65f2cd-eab0-4877-9952-32da8ce8b21d"
     },
     {
+      "subdomain": "juva",
+      "municipalityName": "Juva",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/jarvisaimaanpalvelut/paivakodit/ruokalista"
+    },
+    {
+      "subdomain": "kalajoki",
+      "municipalityName": "Kalajoki",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/kalajoki/paivakodit/ruokalista"
+    },
+    {
       "subdomain": "karkkila",
       "municipalityName": "Karkkila",
       "provider": "AROMI",
       "url": "https://aromimenu.cgisaas.fi/KarkkilaAromieMenus/FI/Default/Karkkila/_/Page/home",
       "defaultOptionId": "45ceec08-11a3-42a0-ade1-0334e6969bb9"
+    },
+    {
+      "subdomain": "kauhava",
+      "municipalityName": "Kauhava",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/kauhava/paivakodit/ruokalista"
     },
     {
       "subdomain": "keuruu",
@@ -73,12 +104,18 @@
       "url": "https://fi.jamix.cloud/apps/menu/?anro=95888&k=3&mt=5",
       "defaultOptionId": "5"
     },
-   {
+    {
       "subdomain": "lappeenranta",
       "municipalityName": "Lappeenranta",
       "provider": "JAMIX",
       "url": "https://fi.jamix.cloud/apps/menu/?anro=97969&k=15&mt=2",
       "defaultOptionId": "2"
+    },
+    {
+      "subdomain": "lapua",
+      "municipalityName": "Lapua",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/lapua/paivakodit/Ruokalista"
     },
     {
       "subdomain": "liperi",
@@ -95,12 +132,43 @@
       "defaultOptionId": "aed6f8de-9ea2-4ba5-9dab-9869c6149aa2"
     },
     {
+      "subdomain": "loppi",
+      "municipalityName": "Loppi",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/hausjarviloppi/satakieli/ruokalista"
+    },
+    {
+      "subdomain": "mikkeli",
+      "municipalityName": "Mikkeli",
+      "provider": "JAMIX",
+      "url": "https://fi.jamix.cloud/apps/menu/?anro=96779&k=38&mt=2",
+      "defaultOptionId": "2"
+    },
+    {
+      "subdomain": "nurmes",
+      "municipalityName": "Nurmes",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/nurmes/paivakodit/p%C3%A4iv%C3%A4kodit"
+    },
+    {
       "subdomain": "outokumpu",
       "municipalityName": "Outokumpu",
       "provider": "AROMI",
       "url": "https://aromimenu.cgisaas.fi/AromieMenus/FI/Outokumpu/Outokumpu/Paivakoti/Restaurant.aspx",
       "defaultOptionId": "2df5372c-5171-43ee-9541-e379dc129559",
       "roundTheClockOptionId": "a918b55e-8dbd-43e6-b483-e93a727fe257"
+    },
+    {
+      "subdomain": "paimio",
+      "municipalityName": "Paimio",
+      "provider": "AROMI",
+      "url": "https://aromimenu.cgisaas.fi/CompassGroupAromieMenus/FI/Default/tervetuloa/PaimioPK/Page/Restaurant"
+    },
+    {
+      "subdomain": "parikkala",
+      "municipalityName": "Parikkala",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/parikkala/keskuskeittio/ruokalista"
     },
     {
       "subdomain": "ristijarvi",
@@ -110,6 +178,24 @@
       "defaultOptionId": "9bd15c64-ab2e-4844-999f-f44183c6603d"
     },
     {
+      "subdomain": "sauvo",
+      "municipalityName": "Sauvo",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/sauvo/hakkiskoto/ruokalista"
+    },
+    {
+      "subdomain": "sipoo",
+      "municipalityName": "Sipoo",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/sipoo/paivakodit/ruokalistapaivakodit"
+    },
+    {
+      "subdomain": "taipalsaari",
+      "municipalityName": "Taipalsaari",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/taipalsaari/paivakodit/ruokalista"
+    },
+    {
       "subdomain": "tohmajarvi",
       "municipalityName": "Tohmajärvi",
       "provider": "AROMI",
@@ -117,11 +203,23 @@
       "defaultOptionId": "69aa33e3-904e-455f-95f7-0436f449b15a"
     },
     {
+      "subdomain": "uusikaupunki",
+      "municipalityName": "Uusikaupunki",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/uusikaupunki/paivakodit/ruokalista"
+    },
+    {
       "subdomain": "valkeakoski",
       "municipalityName": "Valkeakoski",
       "provider": "AROMI",
       "url": "https://aromimenu.cgisaas.fi/ValkeakoskiAkaaAromieMenus/FI/Default/Valkeakoski/_/Page/home",
       "defaultOptionId": "1c230cef-5fdd-4061-b69a-4f99ba1b091d"
+    },
+    {
+      "subdomain": "viitasaari",
+      "municipalityName": "Viitasaari",
+      "provider": "MEALDOO",
+      "url": "https://mealdoo.com/fi/week/viitasaari/mealdoo/ruokalista"
     }
   ]
 }

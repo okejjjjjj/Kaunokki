@@ -96,6 +96,26 @@ object MealMenuPresets {
         return null
     }
 
+    fun isDaycareKeyword(raw: String): Boolean {
+        val blob = raw.lowercase()
+        return blob.contains("päiväkot") ||
+            blob.contains("paivakot") ||
+            blob.contains("päivähoit") ||
+            blob.contains("paivahoit") ||
+            blob.contains("varhaiskasvat") ||
+            blob.contains("ryhmäperhepäivähoit") ||
+            blob.contains("ryhmaperhepaivahoit") ||
+            blob.contains("esiopet") ||
+            blob.contains("daghem") ||
+            blob.contains("förskola")
+    }
+
+    fun isDaycareGroupLabel(label: String): Boolean {
+        val lbl = label.lowercase()
+        val isDaycare = isDaycareKeyword(lbl) || lbl.contains("vuorohoit")
+        return isDaycare && !lbl.contains("koulu") && !lbl.contains("hoiva") && !lbl.contains("kotiateria")
+    }
+
     fun findForSite(baseUrl: String?, siteName: String?): MealMenuPreset? {
         val sub = extractSubdomain(baseUrl, siteName) ?: return null
         return allPresets().firstOrNull { it.subdomain.equals(sub, ignoreCase = true) }

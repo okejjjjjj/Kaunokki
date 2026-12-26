@@ -80,7 +80,7 @@ object AttachmentHelper {
             .trim()
             .replace(INVALID_FILENAME_CHARS, "_")
             .trim('.')
-            .ifBlank { "liite" }
+            .ifBlank { KaunokkiStrings.get(R.string.fallback_attachment_filename).ifBlank { "attachment" } }
         val finalName = if (extFromName.isNotEmpty() && sanitizedBase.lowercase(Locale.ROOT).endsWith(".$extFromName")) {
             sanitizedBase
         } else {

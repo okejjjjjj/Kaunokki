@@ -18,8 +18,8 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = autoVersionCode
-        versionName = "0.8.63.$runLabel"
-        resourceConfigurations.addAll(listOf("fi", "sv", "en"))
+        versionName = "0.8.75.$runLabel"
+        resourceConfigurations.addAll(listOf("fi", "en"))
     }
 
     val releaseKeystoreFile = file("release.keystore")

@@ -263,13 +263,12 @@ internal fun ContactsSubScreen(
 
             val multiProfiles = profilesToShow.size > 1
             profilesToShow.forEach { (childInfo, profile) ->
-                val namedChild = multiProfiles && childInfo != null
                 if (profile.allergy.isNotBlank() || profile.guardians.isNotEmpty()) {
                     item(key = "family_guardians_card_${profile.childId}") {
                         KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = if (namedChild && childInfo != null) {
+                                    text = if (multiProfiles && childInfo != null) {
                                         stringResource(R.string.contacts_guardians_title_child, childInfo.displayName)
                                     } else {
                                         stringResource(R.string.contacts_guardians_title)
@@ -361,7 +360,7 @@ internal fun ContactsSubScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = if (namedChild && childInfo != null) {
+                                    text = if (multiProfiles && childInfo != null) {
                                         stringResource(R.string.contacts_backups_title_child, childInfo.displayName)
                                     } else {
                                         stringResource(R.string.contacts_backups_title)

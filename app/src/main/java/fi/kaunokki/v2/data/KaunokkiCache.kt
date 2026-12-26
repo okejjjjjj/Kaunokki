@@ -540,7 +540,7 @@ class KaunokkiCache(context: Context) {
             PendingReservationBatch(
                 specsByChild = specsByChild,
                 deleteOld = o.optBoolean("deleteOld", true),
-                label = o.optString("label", "${allSpecs.size} pv"),
+                label = o.optString("label", KaunokkiStrings.get(R.string.settings_days_short, allSpecs.size)),
                 errorMessage = o.optString("errorMessage", KaunokkiStrings.get(R.string.pending_save_title)),
                 createdAtMs = createdAt
             )
@@ -595,12 +595,21 @@ class KaunokkiCache(context: Context) {
             put("kitchenName", bundle.kitchenName)
             put("selectedOptionId", bundle.selectedOptionId)
             put("selectedOptionLabel", bundle.selectedOptionLabel)
+            put("selectedKitchenId", bundle.selectedKitchenId)
             put("fetchedAtEpochMs", bundle.fetchedAtEpochMs)
             put("options", JSONArray().apply {
                 bundle.availableOptions.forEach { opt ->
                     put(JSONObject().apply {
                         put("id", opt.id)
                         put("label", opt.label)
+                    })
+                }
+            })
+            put("kitchens", JSONArray().apply {
+                bundle.availableKitchens.forEach { k ->
+                    put(JSONObject().apply {
+                        put("id", k.id)
+                        put("label", k.label)
                     })
                 }
             })
@@ -693,6 +702,17 @@ class KaunokkiCache(context: Context) {
                     }
                 }
             }
+            val kitchens = mutableListOf<MealMenuOption>()
+            root.optJSONArray("kitchens")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val label = o.optString("label", "").trim()
+                    if (id.isNotBlank() && label.isNotBlank()) {
+                        kitchens.add(MealMenuOption(id, label))
+                    }
+                }
+            }
             MealMenuBundle(
                 provider = provider,
                 sourceUrl = root.optString("sourceUrl", ""),
@@ -700,6 +720,8 @@ class KaunokkiCache(context: Context) {
                 selectedOptionId = root.optString("selectedOptionId", ""),
                 selectedOptionLabel = root.optString("selectedOptionLabel", ""),
                 availableOptions = options,
+                availableKitchens = kitchens,
+                selectedKitchenId = root.optString("selectedKitchenId", ""),
                 days = days,
                 fetchedAtEpochMs = root.optLong("fetchedAtEpochMs", 0L)
             )

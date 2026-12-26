@@ -560,7 +560,7 @@ object DaisyApiClient {
                             val firstName = c.optString("FirstName", "").cleanNull()
                             val fullName = c.optString("Name", "").cleanNull()
                                 .ifBlank { "$firstName ${c.optString("LastName", "").cleanNull()}".trim() }
-                                .ifBlank { "Lapsi" }
+                                .ifBlank { KaunokkiStrings.get(R.string.label_child_fallback) }
 
                             val placements = mutableListOf<ChildPlacement>()
                             val plArr = c.optJSONArray("Placements")

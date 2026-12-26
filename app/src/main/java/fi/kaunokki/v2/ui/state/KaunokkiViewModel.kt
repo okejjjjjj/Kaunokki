@@ -44,6 +44,8 @@ import fi.kaunokki.v2.data.MealMenuClient
 import fi.kaunokki.v2.data.MealMenuPreset
 import fi.kaunokki.v2.data.MealMenuPresets
 import fi.kaunokki.v2.data.ThemeMode
+import fi.kaunokki.v2.data.AppLanguage
+import java.time.LocalDate
 import fi.kaunokki.v2.data.TimeFormatHelper
 import fi.kaunokki.v2.ui.theme.KaunokkiImageLoader
 import fi.kaunokki.v2.worker.ReminderWorker
@@ -89,6 +91,7 @@ data class KaunokkiUiState(
     val baseUrl: String = "",
     val username: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val nativeFailureCount: Int = 0,
     val lastError: String? = null,
     val toastMessage: String? = null,
@@ -164,6 +167,7 @@ data class KaunokkiUiState(
     val mealMenuEnabled: Boolean = false,
     val mealMenuCustomUrl: String = "",
     val mealMenuOptionId: String = "",
+    val mealMenuKitchenId: String = "",
     val mealMenuShowOnFreeDays: Boolean = false,
     val mealMenuBundle: MealMenuBundle? = null,
     val mealMenuLoading: Boolean = false,
@@ -207,6 +211,15 @@ data class KaunokkiUiState(
     val mealMenuDays: Map<String, DayMealMenu>
         get() = mealMenuBundle?.days.orEmpty()
 
+    val mealMenuWeekKeys: Set<String>
+        get() = mealMenuDays.keys.map { TimeFormatHelper.isoWeekKey(it, 0) }.toSet()
+
+    fun shouldShowMealMenuFor(day: CalendarDay): Boolean =
+        mealMenuEnabled && (mealMenuShowOnFreeDays || (day.hasAnyCareTime && !day.isSick && !day.isAbsent))
+
+    fun mealMenuFor(day: CalendarDay): DayMealMenu? =
+        if (shouldShowMealMenuFor(day)) mealMenuDays[day.dateIso] else null
+
 }
 
 private data class OfflineSnapshot(
@@ -243,6 +256,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             baseUrl = store.getBaseUrl() ?: "",
             username = "",
             themeMode = store.getThemeMode(),
+            appLanguage = store.getAppLanguage(),
             selectedChildId = store.getSelectedChildId(),
             templates = store.getTemplates(),
             includeWeekendsOverride = store.isIncludeWeekendsOverride(),
@@ -266,6 +280,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             mealMenuEnabled = store.isMealMenuEnabled(),
             mealMenuCustomUrl = store.getMealMenuCustomUrl(),
             mealMenuOptionId = store.getMealMenuOptionId(),
+            mealMenuKitchenId = store.getMealMenuKitchenId(),
             mealMenuShowOnFreeDays = store.isMealMenuShowOnFreeDays()
         )
     )
@@ -621,10 +636,11 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 isLoggedIn = true,
                 isDemoMode = true,
                 isBooting = false,
-                siteName = "Demo-kunta",
+                siteName = KaunokkiStrings.get(R.string.demo_site_name),
                 baseUrl = "https://demo.daisyfamily.fi",
-                username = "demo.huoltaja",
+                username = KaunokkiStrings.get(R.string.demo_username),
                 themeMode = cur.themeMode,
+                appLanguage = cur.appLanguage,
                 templates = cur.templates,
                 includeWeekendsOverride = cur.includeWeekendsOverride,
                 calendarGridView = cur.calendarGridView,
@@ -795,6 +811,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 baseUrl = store.getBaseUrl() ?: "",
                 username = store.getUsername(),
                 themeMode = store.getThemeMode(),
+                appLanguage = store.getAppLanguage(),
                 templates = store.getTemplates(),
                 includeWeekendsOverride = store.isIncludeWeekendsOverride(),
                 calendarGridView = store.isCalendarGridView(),
@@ -816,6 +833,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 mealMenuEnabled = store.isMealMenuEnabled(),
                 mealMenuCustomUrl = store.getMealMenuCustomUrl(),
                 mealMenuOptionId = store.getMealMenuOptionId(),
+                mealMenuKitchenId = store.getMealMenuKitchenId(),
                 mealMenuShowOnFreeDays = store.isMealMenuShowOnFreeDays(),
                 mealMenuRemotePresetCount = MealMenuPresets.getRemotePresetCount(),
                 toastMessage = if (wasDemo) KaunokkiStrings.get(R.string.toast_demo_reset) else KaunokkiStrings.get(R.string.toast_logged_out)
@@ -855,6 +873,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     KaunokkiCrypto.deleteKey()
                 }
             }
+            KaunokkiStrings.refreshLocale(getApplication())
             _ui.update {
                 KaunokkiUiState(
                     isLoggedIn = false,
@@ -1336,11 +1355,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                         _ui.update { it.copy(threadLoading = false, isLoggedIn = false, lastError = res.message) }
                     }
                     is ApiResult.Failure -> {
-                        val guided = if (res.message.contains("verkkosivu", ignoreCase = true)) {
-                            res.message
-                        } else {
-                            "${res.message} Tarkista tilanne verkkosivuilta selaimessa."
-                        }
+                        val guided = TimeFormatHelper.formatGuidedErrorMessage(res.message)
                         _ui.update { it.copy(threadLoading = false, toastMessage = guided) }
                     }
                 }
@@ -2374,6 +2389,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
     // SETTINGS, TEMPLATES & CHILD SELECTION
     // -------------------------------------------------------------------------
     fun selectChild(childId: String) {
+        val prevCentre = _ui.value.activeChild?.activePlacement?.centre?.trim().orEmpty()
         if (!_ui.value.isDemoMode) {
             store.saveSelectedChildId(childId)
         }
@@ -2395,10 +2411,17 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                 monthlySummary = nextSummary
             )
         }
-        if (_ui.value.isDemoMode) {
+        val nextState = _ui.value
+        val nextCentre = nextState.activeChild?.activePlacement?.centre?.trim().orEmpty()
+        if (nextState.isDemoMode) {
             refreshDemoCalendarView()
         } else {
             refreshCalendar()
+            if (!nextState.isDemoMode && nextState.mealMenuEnabled && nextState.mealMenuKitchenId.isBlank() &&
+                nextCentre.isNotBlank() && !nextCentre.equals(prevCentre, ignoreCase = true)
+            ) {
+                refreshMealMenu(force = true, allowPresetSync = false)
+            }
         }
         if (_ui.value.activeTab == MainTab.MORE) {
             when (_ui.value.moreSection) {
@@ -2434,6 +2457,31 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             store.saveThemeMode(mode)
         }
         _ui.update { it.copy(themeMode = mode) }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        store.saveAppLanguage(language)
+        KaunokkiStrings.refreshLocale(getApplication())
+        _ui.update { cur ->
+            val refreshedDays = cur.days.map { d ->
+                val parsed = runCatching { LocalDate.parse(d.dateIso) }.getOrNull()
+                if (parsed != null) d.copy(weekdayShort = TimeFormatHelper.weekdayShort(parsed)) else d
+            }
+            val srv = cur.serverMonthSummaries[cur.selectedSummaryMonth]
+            val limitArg = if (cur.monthlyHourLimit > 0) cur.monthlyHourLimit else if (srv == null) cur.detectedMonthlyHourLimit else 0
+            val nextSummary = computeMonthlySummary(refreshedDays, cur.selectedSummaryMonth, limitArg, cur.isOvertimeAnyChild, srv)
+            val nextDemoMeal = if (cur.isDemoMode && cur.mealMenuEnabled) {
+                DemoDataProvider.createDemoMealMenuBundle(optionId = cur.mealMenuOptionId.ifBlank { "demo_vuorohoito" })
+            } else {
+                cur.mealMenuBundle
+            }
+            cur.copy(
+                appLanguage = language,
+                days = refreshedDays,
+                monthlySummary = nextSummary,
+                mealMenuBundle = nextDemoMeal
+            )
+        }
     }
 
     fun setIncludeWeekendsOverride(include: Boolean) {
@@ -2699,19 +2747,40 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+
+
     fun setMealMenuCustomUrl(rawUrl: String) {
         val cleaned = rawUrl.trim()
         val isDemo = _ui.value.isDemoMode
         if (!isDemo) {
             store.saveMealMenuCustomUrl(cleaned)
             store.saveMealMenuOptionId("")
+            store.saveMealMenuKitchenId("")
         }
         _ui.update {
             it.copy(
                 mealMenuCustomUrl = cleaned,
                 mealMenuOptionId = "",
+                mealMenuKitchenId = "",
                 mealMenuError = null,
                 toastMessage = if (cleaned.isBlank()) KaunokkiStrings.get(R.string.toast_meal_menu_auto_restored) else KaunokkiStrings.get(R.string.toast_meal_menu_url_saved)
+            )
+        }
+        if (_ui.value.mealMenuEnabled) {
+            refreshMealMenu(force = true)
+        }
+    }
+
+    fun setMealMenuKitchen(kitchenId: String) {
+        val cleaned = kitchenId.trim()
+        if (_ui.value.isDemoMode) return
+        store.saveMealMenuKitchenId(cleaned)
+        store.saveMealMenuOptionId("")
+        _ui.update {
+            it.copy(
+                mealMenuKitchenId = cleaned,
+                mealMenuOptionId = "",
+                mealMenuError = null
             )
         }
         if (_ui.value.mealMenuEnabled) {
@@ -2731,10 +2800,13 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
-        store.saveMealMenuOptionId(cleaned)
+        val allowSync = true
+        if (allowSync) {
+            store.saveMealMenuOptionId(cleaned)
+        }
         _ui.update { it.copy(mealMenuOptionId = cleaned, mealMenuError = null) }
         if (_ui.value.mealMenuEnabled) {
-            refreshMealMenu(force = true)
+            refreshMealMenu(force = true, allowPresetSync = allowSync)
         }
     }
 
@@ -2748,7 +2820,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
     fun refreshMealMenu(force: Boolean = true, allowPresetSync: Boolean = true) {
         val cur = _ui.value
         if (!cur.mealMenuEnabled) return
-        if (allowPresetSync && !cur.isDemoMode && cur.mealMenuCustomUrl.isBlank() && cur.mealMenuPreset == null) {
+        if (allowPresetSync && !cur.isDemoMode && (force || MealMenuPresets.getRemotePresetCount() == 0 || (cur.mealMenuCustomUrl.isBlank() && cur.mealMenuPreset == null))) {
             refreshMealMenuPresetsIfNeeded(force = force)
         }
         if (cur.isDemoMode) {
@@ -2780,14 +2852,23 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
         if (!force && existing != null &&
             existing.days.isNotEmpty() &&
             System.currentTimeMillis() - existing.fetchedAtEpochMs < freshWindowMs &&
-            (cur.mealMenuOptionId.isBlank() || existing.selectedOptionId == cur.mealMenuOptionId)
+            (cur.mealMenuOptionId.isBlank() || existing.selectedOptionId == cur.mealMenuOptionId) &&
+            (cur.mealMenuKitchenId.isBlank() || existing.selectedKitchenId == cur.mealMenuKitchenId)
         ) {
             return
         }
 
-        val preset = if (cur.mealMenuCustomUrl.isBlank()) cur.mealMenuPreset else null
+        val preset = if (cur.mealMenuCustomUrl.isBlank()) {
+            cur.mealMenuPreset
+        } else {
+            MealMenuPresets.allPresets().firstOrNull {
+                it.url.equals(cur.mealMenuCustomUrl.trim(), ignoreCase = true)
+            }
+        }
         val preferredOpt = cur.mealMenuOptionId
         val preferRtc = cur.isRoundTheClock
+        val preferredCentreName = cur.activeChild?.activePlacement?.centre?.trim().orEmpty()
+            .ifBlank { cur.centres.firstOrNull()?.centreName?.trim().orEmpty() }
 
         mealMenuJob?.cancel()
         mealMenuJob = viewModelScope.launch {
@@ -2797,7 +2878,9 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     rawUrl = effectiveUrl,
                     preferredOptionId = preferredOpt,
                     preferRoundTheClock = preferRtc,
-                    preset = preset
+                    preset = preset,
+                    preferredRestaurantId = cur.mealMenuKitchenId,
+                    preferredCentreName = preferredCentreName
                 )
             }
             result.fold(
@@ -2806,6 +2889,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
                     if (preferredOpt.isBlank() && bundle.selectedOptionId.isNotBlank()) {
                         store.saveMealMenuOptionId(bundle.selectedOptionId)
                     }
+                    // Säilytä mealMenuKitchenId tyhjänä automaattitilassa, jotta päiväkodin täsmäytys toimii jatkossakin
                     _ui.update {
                         it.copy(
                             mealMenuBundle = bundle,
@@ -2834,6 +2918,7 @@ class KaunokkiViewModel(application: Application) : AndroidViewModel(application
             )
         }
     }
+
 
     fun refreshMealMenuPresetsIfNeeded(force: Boolean = true) {
         val cur = _ui.value

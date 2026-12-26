@@ -599,18 +599,14 @@ fun CalendarScreen(
                         )
                     } else {
                         val currentWeekKey = remember(todayIso) { TimeFormatHelper.isoWeekKey(todayIso, 0) }
-                        val weeksWithMealMenu = remember(state.mealMenuDays) {
-                            state.mealMenuDays.keys.map { TimeFormatHelper.isoWeekKey(it, 0) }.toSet()
-                        }
+                        val weeksWithMealMenu = remember(state.mealMenuDays) { state.mealMenuWeekKeys }
                         val renderDayCard: @Composable (CalendarDay) -> Unit = { day ->
                             val showAllChildren = state.children.size > 1 && state.selectedChildId.isBlank()
                             val dayChildName = if (showAllChildren) {
                                 state.children.firstOrNull { it.id == day.primaryChildId }?.displayName
                                     ?: state.activeChild?.displayName
                             } else null
-                            val showMealForDay = state.mealMenuEnabled &&
-                                (state.mealMenuShowOnFreeDays || (day.hasAnyCareTime && !day.isSick && !day.isAbsent))
-                            val dayMeal = if (showMealForDay) state.mealMenuDays[day.dateIso] else null
+                            val dayMeal = state.mealMenuFor(day)
                             val missingMealNotice = resolveMissingMealNotice(
                                 state = state,
                                 day = day,

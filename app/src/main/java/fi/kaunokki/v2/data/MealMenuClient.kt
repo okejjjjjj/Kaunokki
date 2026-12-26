@@ -9,6 +9,9 @@ import java.net.URI
 import java.net.URL
 import java.net.URLDecoder
 import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.io.OutputStreamWriter
@@ -70,6 +73,16 @@ object MealMenuClient {
     )
     private val AROMI_V2_DIET_SPLIT_RE = Regex("\\s*,\\s*")
     private val NUMERIC_ENTITY_RE = Regex("&#(\\d+);")
+    private val MEALDOO_PATH_RE = Regex(
+        "^(?:/(?:fi|sv|en))?/(?:week|presentation|feedback)/([^/]+)/([^/]+)/([^/]+)/?$",
+        RegexOption.IGNORE_CASE
+    )
+    private val MEALDOO_PORT_IN_URL_RE = Regex("^https?://[^/]+:\\d+", RegexOption.IGNORE_CASE)
+    private val ISO_DATE_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    private const val MEALDOO_APP_CONFIG_URL = "https://mealdoo.com/assets/appConfig.json"
+
+    @Volatile
+    private var cachedMealdooBackendBaseUrl: String? = null
 
     fun normalizeUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim()
@@ -93,6 +106,9 @@ object MealMenuClient {
             lower.contains("jamix.cloud") &&
                 (lower.contains("anro=") || lower.contains("/menuservice/rest/haku/menu/")) ->
                 MealMenuProvider.JAMIX
+            lower.contains("mealdoo.com/") &&
+                (lower.contains("/week/") || lower.contains("/presentation/") || lower.contains("/feedback/")) ->
+                MealMenuProvider.MEALDOO
             lower.startsWith("https://") || lower.startsWith("http://") ->
                 MealMenuProvider.LINK
             else -> MealMenuProvider.NONE
@@ -103,14 +119,17 @@ object MealMenuClient {
         rawUrl: String,
         preferredOptionId: String = "",
         preferRoundTheClock: Boolean = false,
-        preset: MealMenuPreset? = null
+        preset: MealMenuPreset? = null,
+        preferredRestaurantId: String = "",
+        preferredCentreName: String = ""
     ): Result<MealMenuBundle> = runCatching {
         val normalized = normalizeUrl(rawUrl)
         require(normalized.isNotBlank()) { KaunokkiStrings.get(R.string.meal_err_url_missing) }
 
         when (detectProvider(normalized)) {
-            MealMenuProvider.AROMI -> fetchAromi(normalized, preferredOptionId, preferRoundTheClock, preset)
+            MealMenuProvider.AROMI -> fetchAromi(normalized, preferredOptionId, preferRoundTheClock, preset, preferredRestaurantId, preferredCentreName)
             MealMenuProvider.JAMIX -> fetchJamix(normalized, preferredOptionId)
+            MealMenuProvider.MEALDOO -> fetchMealdoo(normalized, preferredOptionId, preferRoundTheClock, preset)
             MealMenuProvider.LINK -> MealMenuBundle(
                 provider = MealMenuProvider.LINK,
                 sourceUrl = normalized,
@@ -134,10 +153,12 @@ object MealMenuClient {
         normalizedUrl: String,
         preferredOptionId: String,
         preferRoundTheClock: Boolean,
-        preset: MealMenuPreset?
+        preset: MealMenuPreset?,
+        preferredRestaurantId: String = "",
+        preferredCentreName: String = ""
     ): MealMenuBundle {
         if (isAromiV2Url(normalizedUrl)) {
-            return fetchAromiV2(normalizedUrl, preferredOptionId, preferRoundTheClock, preset)
+            return fetchAromiV2(normalizedUrl, preferredOptionId, preferRoundTheClock, preset, preferredRestaurantId, preferredCentreName)
         }
         val lower = normalizedUrl.lowercase()
         var baseDir: String
@@ -219,7 +240,7 @@ object MealMenuClient {
         return MealMenuBundle(
             provider = MealMenuProvider.AROMI,
             sourceUrl = sourceForBrowser,
-            kitchenName = kitchenName.ifBlank { preset?.municipalityName ?: "Aromi-ruokalista" },
+            kitchenName = kitchenName.ifBlank { preset?.municipalityName ?: KaunokkiStrings.get(R.string.meal_aromi_default_name) },
             selectedOptionId = selectedOption.id,
             selectedOptionLabel = selectedOption.label,
             availableOptions = discoveredOptions,
@@ -232,7 +253,9 @@ object MealMenuClient {
         normalizedUrl: String,
         preferredOptionId: String,
         preferRoundTheClock: Boolean,
-        preset: MealMenuPreset?
+        preset: MealMenuPreset?,
+        preferredRestaurantId: String = "",
+        preferredCentreName: String = ""
     ): MealMenuBundle {
         val uri = URI(normalizedUrl)
         val origin = "${uri.scheme}://${uri.authority}"
@@ -260,11 +283,18 @@ object MealMenuClient {
         val pageInfo = JSONObject(infoBody.trimStart('\uFEFF', ' ', '\t', '\r', '\n'))
 
         val parsedQuery = parseQueryParams(normalizedUrl)
-        val desiredRestId = preferredOptionId.trim()
+        val availableKitchens = parseAromiV2Restaurants(pageInfo)
+        val explicitRestId = preferredRestaurantId.trim()
             .ifBlank { parsedQuery["id"].orEmpty() }
-            .ifBlank { preset?.defaultOptionId.orEmpty() }
+        val fallbackRestId = preset?.defaultOptionId.orEmpty()
 
-        val chosenRest = pickAromiV2Restaurant(pageInfo, desiredRestId, urlSeg)
+        val chosenRest = pickAromiV2Restaurant(
+            pageInfo = pageInfo,
+            preferredId = explicitRestId,
+            urlSegment = urlSeg,
+            preferredCentreName = preferredCentreName,
+            fallbackId = fallbackRestId
+        )
             ?: error(KaunokkiStrings.get(R.string.meal_err_aromi_no_group))
 
         val restaurantId = chosenRest.optString("Id", "").trim()
@@ -323,15 +353,75 @@ object MealMenuClient {
             selectedOptionId = selectedGroupId,
             selectedOptionLabel = selectedGroupLabel,
             availableOptions = options,
+            availableKitchens = availableKitchens,
+            selectedKitchenId = restaurantId,
             days = mergedDays.toSortedMap(),
             fetchedAtEpochMs = System.currentTimeMillis()
         )
     }
 
+    private fun isAromiV2DaycareRestaurant(
+        restaurant: JSONObject,
+        daycareTypeIds: Set<String>
+    ): Boolean {
+        val typeId = restaurant.optString("BcRestaurantTypeId", "").trim().lowercase()
+        if (typeId.isNotBlank() && typeId in daycareTypeIds) return true
+        val blob = "${restaurant.optString("Name", "")} ${restaurant.optString("UniqueCode", "")}".lowercase()
+        val excluded = blob.contains("koulu") ||
+            blob.contains("lukio") ||
+            blob.contains("yliopisto") ||
+            blob.contains("ammatti") ||
+            blob.contains("palvelukeskus") ||
+            blob.contains("hoivakoti") ||
+            blob.contains("asumisyksikk") ||
+            blob.contains("senior") ||
+            blob.contains("henkilöstöravintola") ||
+            blob.contains("henkilostoravintola") ||
+            blob.contains("terveyskeskus") ||
+            blob.contains("sairaala") ||
+            blob.contains("työkeskus") ||
+            blob.contains("tyokeskus")
+        if (excluded) return false
+        return MealMenuPresets.isDaycareKeyword(blob)
+    }
+
+    private fun parseAromiV2Restaurants(pageInfo: JSONObject): List<MealMenuOption> {
+        val restArr = pageInfo.optJSONArray("Restaurants") ?: return emptyList()
+        val daycareTypeIds = mutableSetOf<String>()
+        val typesArr = pageInfo.optJSONArray("RestaurantTypes")
+        if (typesArr != null) {
+            for (i in 0 until typesArr.length()) {
+                val t = typesArr.optJSONObject(i) ?: continue
+                val blob = "${t.optString("Name", "")} ${t.optString("UniqueCode", "")}".lowercase()
+                if (MealMenuPresets.isDaycareKeyword(blob)) {
+                    t.optString("Id", "").trim().lowercase().takeIf { it.isNotBlank() }?.let { daycareTypeIds.add(it) }
+                }
+            }
+        }
+        val allActive = mutableListOf<MealMenuOption>()
+        val filtered = mutableListOf<MealMenuOption>()
+        for (i in 0 until restArr.length()) {
+            val r = restArr.optJSONObject(i) ?: continue
+            if (r.optBoolean("Passive", false)) continue
+            val id = r.optString("Id", "").trim()
+            val name = cleanText(decodeHtmlEntities(r.optString("Name", "")))
+            if (id.isBlank() || name.isBlank()) continue
+            val opt = MealMenuOption(id = id, label = name)
+            allActive.add(opt)
+            if (isAromiV2DaycareRestaurant(r, daycareTypeIds)) {
+                filtered.add(opt)
+            }
+        }
+        val chosen = if (filtered.isNotEmpty()) filtered else allActive
+        return chosen.sortedBy { it.label.lowercase() }
+    }
+
     private fun pickAromiV2Restaurant(
         pageInfo: JSONObject,
         preferredId: String,
-        urlSegment: String
+        urlSegment: String,
+        preferredCentreName: String = "",
+        fallbackId: String = ""
     ): JSONObject? {
         val restArr = pageInfo.optJSONArray("Restaurants") ?: return null
         val active = mutableListOf<JSONObject>()
@@ -340,9 +430,11 @@ object MealMenuClient {
             if (!r.optBoolean("Passive", false)) active.add(r)
         }
         if (active.isEmpty()) return null
+        // 1. Käyttäjän käsin valitsema tai URL:n id
         if (preferredId.isNotBlank()) {
             active.firstOrNull { it.optString("Id", "").equals(preferredId, ignoreCase = true) }?.let { return it }
         }
+        // 2. URL:n suora UniqueCode-segmentti (esim. TOHMAVA)
         if (urlSegment.isNotBlank() && urlSegment != "_") {
             active.firstOrNull { it.optString("UniqueCode", "").equals(urlSegment, ignoreCase = true) }?.let { return it }
         }
@@ -352,17 +444,102 @@ object MealMenuClient {
             for (i in 0 until typesArr.length()) {
                 val t = typesArr.optJSONObject(i) ?: continue
                 val blob = "${t.optString("Name", "")} ${t.optString("UniqueCode", "")}".lowercase()
-                if (blob.contains("päiväkot") || blob.contains("paivakot") || blob.contains("varhaiskasvat") || blob.contains("daghem")) {
+                if (MealMenuPresets.isDaycareKeyword(blob)) {
                     t.optString("Id", "").trim().lowercase().takeIf { it.isNotBlank() }?.let { daycareTypeIds.add(it) }
                 }
             }
         }
+        // 3. Automaattinen täsmäytys lapsen päiväkodin nimen perusteella
+        if (preferredCentreName.isNotBlank()) {
+            matchAromiV2RestaurantByName(active, preferredCentreName, daycareTypeIds)?.let { return it }
+        }
+        // 4. Esiasetuksen oletuskeittiö (fallback, jos nimitäsmäytys ei osunut)
+        if (fallbackId.isNotBlank()) {
+            active.firstOrNull { it.optString("Id", "").equals(fallbackId, ignoreCase = true) }?.let { return it }
+        }
         active.firstOrNull { it.optString("BcRestaurantTypeId", "").trim().lowercase() in daycareTypeIds }?.let { return it }
         active.firstOrNull {
             val blob = "${it.optString("Name", "")} ${it.optString("UniqueCode", "")}".lowercase()
-            blob.contains("päiväkot") || blob.contains("paivakot") || blob.contains("varhaiskasvat") || blob.contains("daghem")
+            MealMenuPresets.isDaycareKeyword(blob)
         }?.let { return it }
         return active.first()
+    }
+
+    private fun matchAromiV2RestaurantByName(
+        active: List<JSONObject>,
+        preferredCentreName: String,
+        daycareTypeIds: Set<String>
+    ): JSONObject? {
+        val genericWords = setOf(
+            "päiväkoti", "paivakoti", "päiväkodin", "paivakodin",
+            "päivähoito", "paivahoito", "varhaiskasvatus", "vuorohoito",
+            "vuoropäiväkoti", "vuoropaivakoti", "ryhmäperhepäivähoito",
+            "ryhmaperhepaivahoito", "ryhmis", "esiopetus", "daghem",
+            "förskola", "forskola", "pk", "keittiö", "keittio", "ravintola",
+            "yksikkö", "yksikko", "toimipiste"
+        )
+        fun norm(raw: String): String =
+            raw.lowercase()
+                .replace(Regex("[^a-zåäö0-9]+"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        fun meaningfulTokens(raw: String): List<String> =
+            norm(raw).split(" ").filter { it.length >= 3 && it !in genericWords }
+        fun commonPrefixLen(a: String, b: String): Int {
+            val n = minOf(a.length, b.length)
+            var i = 0
+            while (i < n && a[i] == b[i]) i++
+            return i
+        }
+        fun tokenMatches(a: String, b: String): Boolean {
+            if (a == b) return true
+            if (a.length >= 4 && b.length >= 4) {
+                if (a.startsWith(b) || b.startsWith(a)) return true
+                val cp = commonPrefixLen(a, b)
+                if (cp >= 5 && cp >= minOf(a.length, b.length) - 2) return true
+            }
+            return false
+        }
+
+        val nc = norm(preferredCentreName)
+        val tc = meaningfulTokens(preferredCentreName)
+        if (nc.isBlank() || tc.isEmpty()) return null
+        val sc = tc.joinToString(" ")
+
+        var bestRest: JSONObject? = null
+        var bestScore = 0
+        for (r in active) {
+            val rName = cleanText(decodeHtmlEntities(r.optString("Name", "")))
+            val nr = norm(rName)
+            if (nr.isBlank()) continue
+            val tr = meaningfulTokens(rName)
+            if (tr.isEmpty()) continue
+            val sr = tr.joinToString(" ")
+
+            var score = when {
+                nc == nr -> 100
+                sc == sr -> 90
+                sc.length >= 4 && sr.length >= 4 && (sc in sr || sr in sc) -> 80
+                else -> {
+                    val matched = tc.count { a -> tr.any { b -> tokenMatches(a, b) } }
+                    if (matched == 0) {
+                        0
+                    } else {
+                        val strong = tc.any { a -> a.length >= 4 && tr.any { b -> tokenMatches(a, b) } }
+                        if (!strong && matched < tc.size) 0
+                        else 40 + ((matched * 100) / maxOf(tc.size, tr.size)) / 2
+                    }
+                }
+            }
+            if (score > 0 && isAromiV2DaycareRestaurant(r, daycareTypeIds)) {
+                score += 5
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestRest = r
+            }
+        }
+        return if (bestScore >= 50) bestRest else null
     }
 
     private fun pickAromiV2DinerGroup(
@@ -388,7 +565,7 @@ object MealMenuClient {
         }
         list.firstOrNull {
             val blob = "${it.optString("Name", "")} ${it.optString("UniqueCode", "")}".lowercase()
-            blob.contains("päiväkot") || blob.contains("paivakot") || blob.contains("varhaiskasvat") || blob.contains("daghem")
+            MealMenuPresets.isDaycareKeyword(blob)
         }?.let { return it }
         return list.first()
     }
@@ -482,26 +659,56 @@ object MealMenuClient {
         return runCatching { LocalDate.of(y, mo, d).toString() }.getOrNull()
     }
 
-    private fun httpPostJson(urlString: String, jsonBody: String, referer: String): String {
-        var current = urlString
+    private data class MealHttpResponse(
+        val finalUrl: String,
+        val code: Int,
+        val body: String,
+        val etag: String
+    )
+
+    private fun executeHttpRequest(
+        urlString: String,
+        method: String = "GET",
+        accept: String = "application/json, application/rss+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.8",
+        jsonBody: String? = null,
+        referer: String = "",
+        ifNoneMatch: String = "",
+        allowNotModified: Boolean = false,
+        maxBytes: Int = MAX_MENU_RESPONSE_BYTES,
+        forPresets: Boolean = false
+    ): MealHttpResponse {
+        var current = urlString.trim()
+        require(current.startsWith("https://", ignoreCase = true)) {
+            KaunokkiStrings.get(if (forPresets) R.string.presets_err_https_only else R.string.meal_err_https_only)
+        }
         repeat(5) {
+            require(current.startsWith("https://", ignoreCase = true)) {
+                KaunokkiStrings.get(if (forPresets) R.string.presets_err_redirect_https else R.string.meal_err_redirect_https)
+            }
             val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
+                requestMethod = method
                 instanceFollowRedirects = false
-                doOutput = true
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", "application/json, text/plain, */*")
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", accept)
+                if (jsonBody != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
                 if (referer.isNotBlank()) {
                     setRequestProperty("Referer", referer)
                 }
+                if (ifNoneMatch.isNotBlank()) {
+                    setRequestProperty("If-None-Match", ifNoneMatch)
+                }
             }
             try {
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                    writer.write(jsonBody)
-                    writer.flush()
+                if (jsonBody != null) {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                        writer.write(jsonBody)
+                        writer.flush()
+                    }
                 }
                 val code = conn.responseCode
                 if (code in 300..399) {
@@ -511,28 +718,61 @@ object MealMenuClient {
                         return@repeat
                     }
                 }
+                if (allowNotModified && code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                    return MealHttpResponse(
+                        finalUrl = current,
+                        code = code,
+                        body = "",
+                        etag = conn.getHeaderField("ETag").orEmpty().ifBlank { ifNoneMatch }
+                    )
+                }
+                if (code == 429) {
+                    val waitLabel = parseRetryAfterLabel(conn.getHeaderField("Retry-After"))
+                    if (waitLabel != null) {
+                        error(KaunokkiStrings.get(if (forPresets) R.string.presets_err_rate_limit_wait else R.string.meal_err_rate_limit_wait, waitLabel))
+                    } else {
+                        error(KaunokkiStrings.get(if (forPresets) R.string.presets_err_rate_limit else R.string.meal_err_rate_limit))
+                    }
+                }
                 if (code !in 200..299) {
-                    error(KaunokkiStrings.get(R.string.meal_err_http, code))
+                    error(KaunokkiStrings.get(if (forPresets) R.string.presets_err_http else R.string.meal_err_http, code))
                 }
                 val out = ByteArrayOutputStream()
                 conn.inputStream.use { input ->
-                    val buf = ByteArray(4096)
+                    val buf = ByteArray(8192)
                     var total = 0
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
                         total += n
-                        if (total > MAX_MENU_RESPONSE_BYTES) error(KaunokkiStrings.get(R.string.meal_err_too_large))
+                        if (total > maxBytes) {
+                            error(KaunokkiStrings.get(if (forPresets) R.string.presets_err_too_large else R.string.meal_err_too_large))
+                        }
                         out.write(buf, 0, n)
                     }
                 }
-                return String(out.toByteArray(), Charsets.UTF_8).trimStart('\uFEFF')
+                val body = String(out.toByteArray(), Charsets.UTF_8).trimStart('\uFEFF')
+                return MealHttpResponse(
+                    finalUrl = current,
+                    code = code,
+                    body = body,
+                    etag = conn.getHeaderField("ETag").orEmpty()
+                )
             } finally {
                 conn.disconnect()
             }
         }
-        error(KaunokkiStrings.get(R.string.meal_err_too_many_redirects))
+        error(KaunokkiStrings.get(if (forPresets) R.string.presets_err_too_many_redirects else R.string.meal_err_too_many_redirects))
     }
+
+    private fun httpPostJson(urlString: String, jsonBody: String, referer: String): String =
+        executeHttpRequest(
+            urlString = urlString,
+            method = "POST",
+            accept = "application/json, text/plain, */*",
+            jsonBody = jsonBody,
+            referer = referer
+        ).body
 
     private fun pickAromiOption(
         options: List<MealMenuOption>,
@@ -804,69 +1044,309 @@ object MealMenuClient {
         )
     }
 
+    private fun fetchMealdoo(
+        normalizedUrl: String,
+        preferredOptionId: String,
+        preferRoundTheClock: Boolean,
+        preset: MealMenuPreset?
+    ): MealMenuBundle {
+        val uri = runCatching { URI(normalizedUrl) }.getOrNull()
+        val rawPath = uri?.rawPath.orEmpty()
+        val pathMatch = MEALDOO_PATH_RE.find(rawPath)
+            ?: error(KaunokkiStrings.get(R.string.meal_err_mealdoo_invalid_url))
+
+        val tenant = safeDecodeUrlPart(pathMatch.groupValues[1])
+        val site = safeDecodeUrlPart(pathMatch.groupValues[2])
+        val urlMenu = safeDecodeUrlPart(pathMatch.groupValues[3])
+        if (tenant.isBlank() || site.isBlank() || urlMenu.isBlank()) {
+            error(KaunokkiStrings.get(R.string.meal_err_mealdoo_invalid_url))
+        }
+
+        val query = parseQueryParams(normalizedUrl)
+        val lang = pickMealdooLanguage(query["lang"])
+        val backendBase = resolveMealdooBackendBaseUrl()
+        val encTenant = encodeMealdooSegment(tenant)
+        val encSite = encodeMealdooSegment(site)
+
+        // 1. Hae kohteen saatavilla olevat ruokalistat (esim. päivähoito / vuorohoito)
+        val availableOptions = runCatching {
+            val menusUrl = "$backendBase/publicmenu/menus/$encTenant/$encSite/"
+            val menusResp = executeHttpRequest(urlString = menusUrl, accept = "application/json")
+            parseMealdooMenusJson(menusResp.body, lang)
+        }.getOrDefault(emptyList())
+
+        val chosenOption = pickMealdooOption(
+            options = availableOptions,
+            urlMenu = urlMenu,
+            preferredOptionId = preferredOptionId,
+            preferRoundTheClock = preferRoundTheClock,
+            preset = preset
+        )
+        val effectiveOptions = if (availableOptions.isNotEmpty()) availableOptions else listOf(chosenOption)
+        val encMenu = encodeMealdooSegment(chosenOption.id)
+
+        // 2. Hae edellinen, kuluva ja seuraava viikko yhdellä kutsulla (21 pv), varalla 2 viikkoa (14 pv)
+        val zone = ZoneId.of("Europe/Helsinki")
+        val currentMonday = LocalDate.now(zone).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val threeWeekDates = (0L until 21L).map { currentMonday.minusWeeks(1).plusDays(it).toString() }
+        val parsedDays = runCatching {
+            val datesUrl = "$backendBase/publicmenu/dates/$encTenant/$encSite/?menu=$encMenu&dates=${threeWeekDates.joinToString(",")}"
+            val resp = executeHttpRequest(urlString = datesUrl, accept = "application/json")
+            parseMealdooDatesJson(resp.body, lang)
+        }.getOrElse {
+            val twoWeekDates = (0L until 14L).map { currentMonday.plusDays(it).toString() }
+            val datesUrl = "$backendBase/publicmenu/dates/$encTenant/$encSite/?menu=$encMenu&dates=${twoWeekDates.joinToString(",")}"
+            val resp = executeHttpRequest(urlString = datesUrl, accept = "application/json")
+            parseMealdooDatesJson(resp.body, lang)
+        }
+
+        if (parsedDays.isEmpty()) {
+            error(KaunokkiStrings.get(R.string.meal_err_mealdoo_empty))
+        }
+
+        val mergedDays = linkedMapOf<String, DayMealMenu>()
+        parsedDays.forEach { mergedDays[it.dateIso] = it }
+
+        val fallbackName = tenant.replaceFirstChar { it.uppercaseChar() }
+            .ifBlank { KaunokkiStrings.get(R.string.meal_mealdoo_default_name) }
+        val kitchenName = preset?.municipalityName?.takeIf { it.isNotBlank() } ?: fallbackName
+        val sourceUrl = "https://mealdoo.com/$lang/week/$encTenant/$encSite/$encMenu"
+
+        return MealMenuBundle(
+            provider = MealMenuProvider.MEALDOO,
+            sourceUrl = sourceUrl,
+            kitchenName = kitchenName,
+            selectedOptionId = chosenOption.id,
+            selectedOptionLabel = chosenOption.label,
+            availableOptions = effectiveOptions,
+            days = mergedDays.toSortedMap(),
+            fetchedAtEpochMs = System.currentTimeMillis()
+        )
+    }
+
+    private fun resolveMealdooBackendBaseUrl(): String {
+        cachedMealdooBackendBaseUrl?.let { return it }
+        val resp = executeHttpRequest(
+            urlString = MEALDOO_APP_CONFIG_URL,
+            accept = "application/json"
+        )
+        val obj = runCatching { JSONObject(resp.body.trim()) }.getOrNull()
+            ?: error(KaunokkiStrings.get(R.string.meal_err_mealdoo_config))
+        val rawUrl = if (obj.isNull("backendUrl")) "" else obj.optString("backendUrl", "").trim().trimEnd('/')
+        if (rawUrl.isBlank()) {
+            error(KaunokkiStrings.get(R.string.meal_err_mealdoo_config))
+        }
+        val normalizedBase = when {
+            rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+            rawUrl.startsWith("http://", ignoreCase = true) -> "https://" + rawUrl.substring(7)
+            else -> "https://$rawUrl"
+        }
+        val port = if (obj.isNull("backendPort")) "" else obj.optString("backendPort", "").trim()
+        val hasPort = MEALDOO_PORT_IN_URL_RE.containsMatchIn(normalizedBase)
+        val resolved = if (!hasPort && port.isNotBlank() && port != "443" && port != "0") {
+            "$normalizedBase:$port"
+        } else {
+            normalizedBase
+        }
+        cachedMealdooBackendBaseUrl = resolved
+        return resolved
+    }
+
+    private fun pickMealdooLanguage(queryLang: String?): String {
+        val allowed = setOf("fi", "sv", "en")
+        val q = queryLang?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (q in allowed) return q
+        val appLang = Locale.getDefault().language.lowercase(Locale.ROOT)
+        if (appLang in allowed) return appLang
+        return "fi"
+    }
+
+    private fun safeDecodeUrlPart(raw: String): String =
+        runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw).trim()
+
+    private fun encodeMealdooSegment(raw: String): String =
+        java.net.URLEncoder.encode(safeDecodeUrlPart(raw), "UTF-8").replace("+", "%20")
+
+    internal fun parseMealdooMenusJson(jsonText: String, preferredLang: String = "fi"): List<MealMenuOption> {
+        val trimmed = jsonText.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        if (!trimmed.startsWith("[")) return emptyList()
+        val arr = JSONArray(trimmed)
+        val out = mutableListOf<MealMenuOption>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val publishUrl = if (obj.isNull("publishUrl")) "" else safeDecodeUrlPart(obj.optString("publishUrl", ""))
+            if (publishUrl.isBlank()) continue
+            val label = pickMealdooLocalized(obj.optJSONArray("menuNames"), preferredLang, "name")
+                .ifBlank { publishUrl }
+            out.add(MealMenuOption(id = publishUrl, label = label))
+        }
+        return out
+    }
+
+    private fun pickMealdooOption(
+        options: List<MealMenuOption>,
+        urlMenu: String,
+        preferredOptionId: String,
+        preferRoundTheClock: Boolean,
+        preset: MealMenuPreset?
+    ): MealMenuOption {
+        val cleanUrlMenu = safeDecodeUrlPart(urlMenu)
+        if (options.isEmpty()) {
+            return MealMenuOption(id = cleanUrlMenu, label = cleanUrlMenu)
+        }
+        if (preferredOptionId.isNotBlank()) {
+            val cleanPref = safeDecodeUrlPart(preferredOptionId)
+            options.firstOrNull {
+                it.id.equals(cleanPref, ignoreCase = true) || it.label.equals(cleanPref, ignoreCase = true)
+            }?.let { return it }
+        }
+        if (preferRoundTheClock) {
+            val rtcPreset = preset?.roundTheClockOptionId.orEmpty()
+            if (rtcPreset.isNotBlank()) {
+                options.firstOrNull { it.id.equals(rtcPreset, ignoreCase = true) }?.let { return it }
+            }
+            options.firstOrNull {
+                it.label.contains("vuorohoit", ignoreCase = true) ||
+                    it.id.contains("vuorohoit", ignoreCase = true)
+            }?.let { return it }
+        }
+        if (cleanUrlMenu.isNotBlank()) {
+            options.firstOrNull { it.id.equals(cleanUrlMenu, ignoreCase = true) }?.let { return it }
+        }
+        val defPreset = preset?.defaultOptionId.orEmpty()
+        if (defPreset.isNotBlank()) {
+            options.firstOrNull { it.id.equals(defPreset, ignoreCase = true) }?.let { return it }
+        }
+        options.firstOrNull { MealMenuPresets.isDaycareGroupLabel(it.label) }?.let { return it }
+        return options.first()
+    }
+
+    internal fun parseMealdooDatesJson(jsonText: String, preferredLang: String = "fi"): List<DayMealMenu> {
+        val trimmed = jsonText.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        if (!trimmed.startsWith("[")) return emptyList()
+        val rootArr = JSONArray(trimmed)
+        val out = mutableListOf<DayMealMenu>()
+
+        for (i in 0 until rootArr.length()) {
+            val dayObj = rootArr.optJSONObject(i) ?: continue
+            val dateIso = if (dayObj.isNull("date")) "" else dayObj.optString("date", "").trim().take(10)
+            if (!ISO_DATE_RE.matches(dateIso)) continue
+
+            val dataObj = dayObj.optJSONObject("data") ?: continue
+            val mealOptionsArr = dataObj.optJSONArray("mealOptions") ?: continue
+            val sections = mutableListOf<MealSection>()
+
+            for (mi in 0 until mealOptionsArr.length()) {
+                val moObj = mealOptionsArr.optJSONObject(mi) ?: continue
+                val mealTitle = pickMealdooLocalized(moObj.optJSONArray("names"), preferredLang, "name")
+                val rowsArr = moObj.optJSONArray("rows") ?: continue
+                val dishes = mutableListOf<MealDish>()
+
+                for (ri in 0 until rowsArr.length()) {
+                    val rowObj = rowsArr.optJSONObject(ri) ?: continue
+                    val dishName = pickMealdooLocalized(rowObj.optJSONArray("names"), preferredLang, "name")
+                    if (dishName.isBlank()) continue
+
+                    val dietsArr = rowObj.optJSONArray("diets")
+                    val diets = pickMealdooLocalizedArray(dietsArr, preferredLang, "dietShorts")
+                        .ifEmpty { pickMealdooLocalizedArray(dietsArr, preferredLang, "diets") }
+                        .filter { it.length <= 12 }
+                    val rawIngredients = pickMealdooLocalized(rowObj.optJSONArray("ingredients"), preferredLang, "ingredients")
+                    val publicInfo = pickMealdooLocalized(rowObj.optJSONArray("publicInfos"), preferredLang, "publicInfo")
+                    val combinedDetails = listOf(rawIngredients, publicInfo)
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" · ")
+
+                    dishes.add(
+                        MealDish(
+                            name = dishName,
+                            diets = diets,
+                            ingredients = combinedDetails
+                        )
+                    )
+                }
+
+                if (dishes.isNotEmpty()) {
+                    sections.add(
+                        MealSection(
+                            title = mealTitle.ifBlank { KaunokkiStrings.get(R.string.meal_menu_title) },
+                            dishes = dishes
+                        )
+                    )
+                }
+            }
+
+            if (sections.isNotEmpty()) {
+                out.add(DayMealMenu(dateIso = dateIso, meals = sections))
+            }
+        }
+        return out
+    }
+
+    private fun pickMealdooLocalized(arr: JSONArray?, preferredLang: String, valueKey: String): String {
+        if (arr == null || arr.length() == 0) return ""
+        val order = listOf(preferredLang, "fi", "en", "sv").distinct()
+        for (lang in order) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val itemLang = if (obj.isNull("language")) "" else obj.optString("language", "").trim()
+                if (itemLang.equals(lang, ignoreCase = true) && !obj.isNull(valueKey)) {
+                    val v = cleanText(decodeHtmlEntities(HTML_TAG_RE.replace(obj.optString(valueKey, ""), "")))
+                    if (v.isNotBlank()) return v
+                }
+            }
+        }
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            if (!obj.isNull(valueKey)) {
+                val v = cleanText(decodeHtmlEntities(HTML_TAG_RE.replace(obj.optString(valueKey, ""), "")))
+                if (v.isNotBlank()) return v
+            }
+        }
+        return ""
+    }
+
+    private fun pickMealdooLocalizedArray(arr: JSONArray?, preferredLang: String, arrayKey: String): List<String> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        fun extract(obj: JSONObject): List<String> {
+            val inner = obj.optJSONArray(arrayKey) ?: return emptyList()
+            val res = mutableListOf<String>()
+            for (j in 0 until inner.length()) {
+                if (!inner.isNull(j)) {
+                    val s = cleanText(inner.optString(j, ""))
+                    if (s.isNotBlank()) res.add(s)
+                }
+            }
+            return res
+        }
+        val order = listOf(preferredLang, "fi", "en", "sv").distinct()
+        for (lang in order) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val itemLang = if (obj.isNull("language")) "" else obj.optString("language", "").trim()
+                if (itemLang.equals(lang, ignoreCase = true)) {
+                    val res = extract(obj)
+                    if (res.isNotEmpty()) return res
+                }
+            }
+        }
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val res = extract(obj)
+            if (res.isNotEmpty()) return res
+        }
+        return emptyList()
+    }
+
     private fun parseRetryAfterLabel(headerValue: String?): String? {
         val waitMs = DaisyApiClient.parseRetryAfterMs(headerValue)
         return if (waitMs > 0L) DaisyApiClient.formatRetryWaitFi(waitMs) else null
     }
 
     private fun httpGet(urlString: String): Pair<String, String> {
-        var current = urlString.trim()
-        require(current.startsWith("https://", ignoreCase = true)) {
-            KaunokkiStrings.get(R.string.meal_err_https_only)
-        }
-        repeat(5) {
-            require(current.startsWith("https://", ignoreCase = true)) {
-                KaunokkiStrings.get(R.string.meal_err_redirect_https)
-            }
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", "application/json, application/rss+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.8")
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                    if (!loc.isNullOrBlank()) {
-                        current = resolveRelativeUrl(current, loc)
-                        return@repeat
-                    }
-                }
-                if (code == 429) {
-                    val waitLabel = parseRetryAfterLabel(conn.getHeaderField("Retry-After"))
-                    if (waitLabel != null) {
-                        error(KaunokkiStrings.get(R.string.meal_err_rate_limit_wait, waitLabel))
-                    } else {
-                        error(KaunokkiStrings.get(R.string.meal_err_rate_limit))
-                    }
-                }
-                if (code !in 200..299) {
-                    error(KaunokkiStrings.get(R.string.meal_err_http, code))
-                }
-                val out = ByteArrayOutputStream()
-                conn.inputStream.use { input ->
-                    val buf = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > MAX_MENU_RESPONSE_BYTES) {
-                            error(KaunokkiStrings.get(R.string.meal_err_too_large))
-                        }
-                        out.write(buf, 0, n)
-                    }
-                }
-                val body = String(out.toByteArray(), Charsets.UTF_8).trimStart('\uFEFF')
-                return current to body
-            } finally {
-                conn.disconnect()
-            }
-        }
-        error(KaunokkiStrings.get(R.string.meal_err_too_many_redirects))
+        val resp = executeHttpRequest(urlString = urlString)
+        return resp.finalUrl to resp.body
     }
 
     private fun resolveRelativeUrl(baseUrl: String, href: String): String {
@@ -937,82 +1417,33 @@ object MealMenuClient {
         rawUrl: String,
         currentEtag: String = ""
     ): Result<RemotePresetsResult> = runCatching {
-        val maxBytes = 256 * 1024
-        var current = rawUrl.trim()
-        require(current.startsWith("https://", ignoreCase = true)) {
-            KaunokkiStrings.get(R.string.presets_err_https_only)
+        val resp = executeHttpRequest(
+            urlString = rawUrl,
+            method = "GET",
+            accept = "application/json",
+            ifNoneMatch = currentEtag,
+            allowNotModified = true,
+            maxBytes = 256 * 1024,
+            forPresets = true
+        )
+        if (resp.code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+            return@runCatching RemotePresetsResult(
+                notModified = true,
+                updated = "",
+                presets = emptyList(),
+                rawJson = "",
+                etag = resp.etag
+            )
         }
-        repeat(5) {
-            require(current.startsWith("https://", ignoreCase = true)) {
-                KaunokkiStrings.get(R.string.presets_err_redirect_https)
-            }
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", "application/json")
-                if (currentEtag.isNotBlank()) {
-                    setRequestProperty("If-None-Match", currentEtag)
-                }
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                    if (!loc.isNullOrBlank()) {
-                        current = resolveRelativeUrl(current, loc)
-                        return@repeat
-                    }
-                }
-                if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                    return@runCatching RemotePresetsResult(
-                        notModified = true,
-                        updated = "",
-                        presets = emptyList(),
-                        rawJson = "",
-                        etag = conn.getHeaderField("ETag").orEmpty().ifBlank { currentEtag }
-                    )
-                }
-                if (code == 429) {
-                    val waitLabel = parseRetryAfterLabel(conn.getHeaderField("Retry-After"))
-                    if (waitLabel != null) {
-                        error(KaunokkiStrings.get(R.string.presets_err_rate_limit_wait, waitLabel))
-                    } else {
-                        error(KaunokkiStrings.get(R.string.presets_err_rate_limit))
-                    }
-                }
-                if (code !in 200..299) {
-                    error(KaunokkiStrings.get(R.string.presets_err_http, code))
-                }
-                val out = ByteArrayOutputStream()
-                conn.inputStream.use { input ->
-                    val buf = ByteArray(4096)
-                    var total = 0
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > maxBytes) error(KaunokkiStrings.get(R.string.presets_err_too_large))
-                        out.write(buf, 0, n)
-                    }
-                }
-                val rawJson = String(out.toByteArray(), Charsets.UTF_8).trimStart('\uFEFF')
-                val (updated, parsed) = MealMenuPresets.parseRemotePresetsJson(rawJson)
-                if (parsed.isEmpty()) error(KaunokkiStrings.get(R.string.presets_err_empty))
-                return@runCatching RemotePresetsResult(
-                    notModified = false,
-                    updated = updated,
-                    presets = parsed,
-                    rawJson = rawJson,
-                    etag = conn.getHeaderField("ETag").orEmpty()
-                )
-            } finally {
-                conn.disconnect()
-            }
-        }
-        error(KaunokkiStrings.get(R.string.presets_err_too_many_redirects))
+        val (updated, parsed) = MealMenuPresets.parseRemotePresetsJson(resp.body)
+        if (parsed.isEmpty()) error(KaunokkiStrings.get(R.string.presets_err_empty))
+        RemotePresetsResult(
+            notModified = false,
+            updated = updated,
+            presets = parsed,
+            rawJson = resp.body,
+            etag = resp.etag
+        )
     }
 
     private fun cleanText(raw: String): String =

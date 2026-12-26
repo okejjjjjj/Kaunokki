@@ -6,7 +6,7 @@ import androidx.annotation.StringRes
 
 /**
  * Kevyt merkkijonoresurssiapuri ei-Composable-kerroksille (ViewModel, Worker, API/helperit).
- * Alustetaan sovelluskontekstilla MainActivityssa, KaunokkiViewModelissa ja ReminderWorkerissa.
+ * Käyttää KaunokkiLocaleHelperilla käärittyä kontekstia, jotta valittu sovelluskieli pätee kaikkialla.
  */
 object KaunokkiStrings {
 
@@ -14,7 +14,11 @@ object KaunokkiStrings {
     private var appContext: Context? = null
 
     fun init(context: Context) {
-        appContext = context.applicationContext
+        refreshLocale(context)
+    }
+
+    fun refreshLocale(context: Context) {
+        appContext = KaunokkiLocaleHelper.wrapContext(context.applicationContext)
     }
 
     fun get(@StringRes resId: Int, vararg args: Any): String {

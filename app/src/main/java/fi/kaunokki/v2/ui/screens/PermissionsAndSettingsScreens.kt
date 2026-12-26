@@ -22,6 +22,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import fi.kaunokki.v2.data.MealMenuPresets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import fi.kaunokki.v2.data.ShiftTemplate
 import fi.kaunokki.v2.data.ThemeMode
+import fi.kaunokki.v2.data.AppLanguage
 import fi.kaunokki.v2.ui.state.KaunokkiUiState
 import fi.kaunokki.v2.ui.theme.EmptyStateBox
 import fi.kaunokki.v2.ui.theme.KaunokkiBadge
@@ -80,6 +85,7 @@ import androidx.lifecycle.LifecycleOwner
 import fi.kaunokki.v2.ui.theme.KaunokkiBanner
 import androidx.compose.ui.res.stringResource
 import fi.kaunokki.v2.R
+import androidx.compose.ui.text.style.TextOverflow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -228,6 +234,7 @@ internal fun SettingsSubScreen(
     state: KaunokkiUiState,
     onBack: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
     onWeekendsOverrideChange: (Boolean) -> Unit,
     onReminderHoursChange: (Int) -> Unit,
     onMonthlyHourLimitChange: (Int) -> Unit,
@@ -246,6 +253,7 @@ internal fun SettingsSubScreen(
     onOpenChangePasswordBrowser: () -> Unit,
     onMealMenuEnabledChange: (Boolean) -> Unit = {},
     onMealMenuCustomUrlChange: (String) -> Unit = {},
+    onMealMenuKitchenChange: (String) -> Unit = {},
     onMealMenuOptionChange: (String) -> Unit = {},
     onMealMenuShowOnFreeDaysChange: (Boolean) -> Unit = {},
     onRefreshMealMenu: () -> Unit = {},
@@ -273,7 +281,7 @@ internal fun SettingsSubScreen(
             @Suppress("DEPRECATION")
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
             val code = PackageInfoCompat.getLongVersionCode(pi)
-            "Kaunokki v${pi.versionName} (build $code)"
+            context.getString(R.string.settings_version_format, pi.versionName ?: "", code)
         }.getOrDefault("Kaunokki")
     }
 
@@ -312,6 +320,39 @@ internal fun SettingsSubScreen(
                                 FilterChip(
                                     selected = isSel,
                                     onClick = { onThemeModeChange(mode) },
+                                    label = { Text(label) },
+                                    colors = kaunokkiFilterChipColors(),
+                                    border = kaunokkiFilterChipBorder(isSel)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "settings_language") {
+                KaunokkiCard(cornerRadius = KaunokkiDimens.CardRadius, borderWidth = 1.dp) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            stringResource(R.string.settings_language_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(
+                                AppLanguage.SYSTEM to stringResource(R.string.settings_lang_system),
+                                AppLanguage.FI to stringResource(R.string.settings_lang_fi),
+                                AppLanguage.EN to stringResource(R.string.settings_lang_en)
+                            ).forEach { (lang, label) ->
+                                val isSel = state.appLanguage == lang
+                                FilterChip(
+                                    selected = isSel,
+                                    onClick = { if (!isSel) onAppLanguageChange(lang) },
                                     label = { Text(label) },
                                     colors = kaunokkiFilterChipColors(),
                                     border = kaunokkiFilterChipBorder(isSel)
@@ -587,15 +628,79 @@ internal fun SettingsSubScreen(
                                 )
                             }
 
+                            if (bundle != null && bundle.availableKitchens.size > 1) {
+                                val selectedKitchenId = state.mealMenuKitchenId.ifBlank { bundle.selectedKitchenId }
+                                val currentKitchenLabel = bundle.availableKitchens
+                                    .firstOrNull { it.id.equals(selectedKitchenId, ignoreCase = true) }
+                                    ?.label
+                                    ?: bundle.kitchenName
+                                val kitchenOptions = remember(bundle.availableKitchens) {
+                                    bundle.availableKitchens.map { PickerOption(id = it.id, label = it.label) }
+                                }
+                                SearchablePickerField(
+                                    label = stringResource(R.string.settings_meal_menu_kitchen_label),
+                                    valueText = currentKitchenLabel,
+                                    dialogTitle = stringResource(R.string.settings_meal_menu_kitchen_dialog_title),
+                                    searchPlaceholder = stringResource(R.string.settings_meal_menu_kitchen_search),
+                                    options = kitchenOptions,
+                                    selectedId = selectedKitchenId,
+                                    onSelect = { onMealMenuKitchenChange(it.id) }
+                                )
+                            }
+
                             if (bundle != null && bundle.availableOptions.size > 1) {
-                                Column {
-                                    Text(stringResource(R.string.settings_meal_menu_group_label), style = MaterialTheme.typography.bodySmall)
+                                var showAllGroups by remember(bundle.sourceUrl, bundle.availableOptions.size) {
+                                    mutableStateOf(bundle.availableOptions.size <= 4)
+                                }
+                                val selectedOptId = state.mealMenuOptionId.ifBlank { bundle.selectedOptionId }
+                                val daycareOptions = remember(bundle.availableOptions, selectedOptId) {
+                                    val matches = bundle.availableOptions.filter { opt ->
+                                        MealMenuPresets.isDaycareGroupLabel(opt.label) || opt.id == selectedOptId
+                                    }
+                                    matches.ifEmpty { bundle.availableOptions }
+                                }
+                                val hasHiddenGroups = bundle.availableOptions.size > 4 &&
+                                    daycareOptions.size < bundle.availableOptions.size
+                                val visibleOptions = if (showAllGroups || !hasHiddenGroups) {
+                                    bundle.availableOptions
+                                } else {
+                                    daycareOptions
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_meal_menu_group_label),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        if (hasHiddenGroups) {
+                                            TextButton(
+                                                onClick = { showAllGroups = !showAllGroups },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (showAllGroups) {
+                                                        stringResource(R.string.settings_meal_menu_groups_daycare_only)
+                                                    } else {
+                                                        stringResource(
+                                                            R.string.settings_meal_menu_groups_show_all,
+                                                            bundle.availableOptions.size
+                                                        )
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        }
+                                    }
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
-                                        bundle.availableOptions.forEach { opt ->
-                                            val isSel = opt.id == (state.mealMenuOptionId.ifBlank { bundle.selectedOptionId })
+                                        visibleOptions.forEach { opt ->
+                                            val isSel = opt.id == selectedOptId
                                             FilterChip(
                                                 selected = isSel,
                                                 onClick = { onMealMenuOptionChange(opt.id) },
@@ -603,6 +708,63 @@ internal fun SettingsSubScreen(
                                                 colors = kaunokkiFilterChipColors(),
                                                 border = kaunokkiFilterChipBorder(isSel)
                                             )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (!state.mealMenuLoading && bundle != null && bundle.days.isNotEmpty()) {
+                                val kk = LocalKaunokkiColors.current
+                                val excerptDays = remember(bundle) { bundle.days.entries.sortedBy { it.key }.take(3) }
+                                val emptyMealText = stringResource(R.string.settings_meal_menu_excerpt_empty)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                    border = BorderStroke(0.7.dp, kk.subtleBorder.copy(alpha = 0.7f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_meal_menu_excerpt_title),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        excerptDays.forEachIndexed { idx, (dateIso, dayMenu) ->
+                                            if (idx > 0) HorizontalDivider(color = kk.subtleBorder.copy(alpha = 0.35f))
+                                            val summary = dayMenu.meals.mapNotNull { sec ->
+                                                val dishes = sec.dishes.map { it.name.trim() }.filter { it.isNotBlank() }.take(2)
+                                                when {
+                                                    sec.title.isNotBlank() && dishes.isNotEmpty() -> "${sec.title.trim()}: ${dishes.joinToString(", ")}"
+                                                    dishes.isNotEmpty() -> dishes.joinToString(", ")
+                                                    else -> sec.title.trim().takeIf { it.isNotBlank() }
+                                                }
+                                            }.joinToString(" · ").ifBlank { emptyMealText }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = dateIso,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                                Text(
+                                                    text = summary,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -655,6 +817,65 @@ internal fun SettingsSubScreen(
                                 )
 
                                 if (!state.isDemoMode) {
+                                    val locationContext = listOfNotNull(
+                                        preset?.municipalityName?.takeIf { it.isNotBlank() },
+                                        bundle?.kitchenName?.takeIf { it.isNotBlank() },
+                                        preset?.provider?.name?.takeIf { it.isNotBlank() }
+                                    ).distinct().joinToString(" · ")
+                                    if (locationContext.isNotBlank()) {
+                                        Text(
+                                            text = stringResource(R.string.settings_meal_menu_url_municipality, locationContext),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    val availablePresets = remember(state.mealMenuRemotePresetCount) {
+                                        MealMenuPresets.allPresets().sortedBy { it.municipalityName.lowercase() }
+                                    }
+                                    val matchedCustomPreset = remember(state.mealMenuCustomUrl, availablePresets) {
+                                        val u = state.mealMenuCustomUrl.trim()
+                                        if (u.isBlank()) null else availablePresets.firstOrNull { it.url.equals(u, ignoreCase = true) }
+                                    }
+                                    val pickerValueText = when {
+                                        matchedCustomPreset != null -> "${matchedCustomPreset.municipalityName} · ${matchedCustomPreset.provider.name}"
+                                        state.mealMenuCustomUrl.isNotBlank() -> stringResource(R.string.settings_meal_menu_pick_custom)
+                                        preset != null -> stringResource(R.string.settings_meal_menu_pick_auto_with_name, preset.municipalityName)
+                                        else -> stringResource(R.string.settings_meal_menu_pick_auto)
+                                    }
+                                    val autoOptionLabel = if (preset != null) {
+                                        stringResource(R.string.settings_meal_menu_pick_auto_with_name, preset.municipalityName)
+                                    } else {
+                                        stringResource(R.string.settings_meal_menu_pick_auto)
+                                    }
+                                    val presetOptions = remember(availablePresets) {
+                                        availablePresets.map {
+                                            PickerOption(
+                                                id = it.subdomain,
+                                                label = it.municipalityName,
+                                                trailing = it.provider.name,
+                                                searchExtra = "${it.subdomain} ${it.provider.name}",
+                                                payload = it.url
+                                            )
+                                        }
+                                    }
+                                    SearchablePickerField(
+                                        label = stringResource(R.string.settings_meal_menu_pick_label),
+                                        valueText = pickerValueText,
+                                        dialogTitle = stringResource(R.string.settings_meal_menu_pick_dialog_title),
+                                        searchPlaceholder = stringResource(R.string.settings_meal_menu_pick_search),
+                                        options = presetOptions,
+                                        selectedId = matchedCustomPreset?.subdomain.orEmpty(),
+                                        autoOptionLabel = autoOptionLabel,
+                                        isAutoSelected = state.mealMenuCustomUrl.isBlank(),
+                                        onSelectAuto = {
+                                            customUrlText = ""
+                                            onMealMenuCustomUrlChange("")
+                                        },
+                                        onSelect = { opt ->
+                                            customUrlText = opt.payload
+                                            onMealMenuCustomUrlChange(opt.payload)
+                                        }
+                                    )
                                     OutlinedTextField(
                                         value = customUrlText,
                                         onValueChange = { customUrlText = it },
@@ -664,7 +885,7 @@ internal fun SettingsSubScreen(
                                                 else stringResource(R.string.settings_meal_menu_custom_url_required)
                                             )
                                         },
-                                        placeholder = { Text("https://aromimenu.cgisaas.fi/... / https://fi.jamix.cloud/...") },
+                                        placeholder = { Text("https://aromimenu.cgisaas.fi/... / https://fi.jamix.cloud/... / https://mealdoo.com/...") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
                                         modifier = Modifier.fillMaxWidth()
@@ -1120,6 +1341,167 @@ private fun SettingsSwitchRow(
             enabled = enabled,
             onCheckedChange = null,
             colors = kaunokkiSwitchColors()
+        )
+    }
+}
+
+private data class PickerOption(
+    val id: String,
+    val label: String,
+    val trailing: String = "",
+    val searchExtra: String = "",
+    val payload: String = ""
+)
+
+@Composable
+private fun SearchablePickerField(
+    label: String,
+    valueText: String,
+    dialogTitle: String,
+    searchPlaceholder: String,
+    options: List<PickerOption>,
+    selectedId: String,
+    autoOptionLabel: String? = null,
+    isAutoSelected: Boolean = false,
+    onSelectAuto: (() -> Unit)? = null,
+    onSelect: (PickerOption) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Surface(
+        onClick = { open = true },
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+        border = BorderStroke(0.8.dp, LocalKaunokkiColors.current.subtleBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = KaunokkiIcons.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    if (open) {
+        var query by remember { mutableStateOf("") }
+        val filtered = remember(query, options) {
+            val q = query.trim().lowercase()
+            if (q.isBlank()) options
+            else options.filter {
+                it.label.lowercase().contains(q) || it.searchExtra.lowercase().contains(q)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(dialogTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(searchPlaceholder) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (autoOptionLabel != null && onSelectAuto != null) {
+                            Surface(
+                                onClick = {
+                                    onSelectAuto()
+                                    open = false
+                                },
+                                color = if (isAutoSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = autoOptionLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isAutoSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isAutoSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                        if (filtered.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.common_no_matches),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        } else {
+                            filtered.forEach { opt ->
+                                val isSel = selectedId.isNotBlank() && opt.id.equals(selectedId, ignoreCase = true)
+                                Surface(
+                                    onClick = {
+                                        onSelect(opt)
+                                        open = false
+                                    },
+                                    color = if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(KaunokkiDimens.FieldRadius),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = opt.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (opt.trailing.isNotBlank()) {
+                                            Text(
+                                                text = opt.trailing,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { open = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
         )
     }
 }

@@ -360,13 +360,9 @@ internal fun MonthCalendarGridSection(
                 state.children.firstOrNull { it.id == selectedDay.primaryChildId }?.displayName
                     ?: state.activeChild?.displayName
             } else null
-            val showMealForDay = state.mealMenuEnabled &&
-                (state.mealMenuShowOnFreeDays || (selectedDay.hasAnyCareTime && !selectedDay.isSick && !selectedDay.isAbsent))
-            val selectedDayMeal = if (showMealForDay) state.mealMenuDays[selectedDay.dateIso] else null
+            val selectedDayMeal = state.mealMenuFor(selectedDay)
             val currentWeekKey = remember(todayIso) { TimeFormatHelper.isoWeekKey(todayIso, 0) }
-            val weeksWithMealMenu = remember(state.mealMenuDays) {
-                state.mealMenuDays.keys.map { TimeFormatHelper.isoWeekKey(it, 0) }.toSet()
-            }
+            val weeksWithMealMenu = remember(state.mealMenuDays) { state.mealMenuWeekKeys }
             val selectedMissingMealNotice = resolveMissingMealNotice(
                 state = state,
                 day = selectedDay,
