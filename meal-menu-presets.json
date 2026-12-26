@@ -73,6 +73,13 @@
       "url": "https://fi.jamix.cloud/apps/menu/?anro=95888&k=3&mt=5",
       "defaultOptionId": "5"
     },
+   {
+      "subdomain": "lappeenranta",
+      "municipalityName": "Lappeenranta",
+      "provider": "JAMIX",
+      "url": "https://fi.jamix.cloud/apps/menu/?anro=97969&k=15&mt=2",
+      "defaultOptionId": "2"
+    },
     {
       "subdomain": "liperi",
       "municipalityName": "Liperi",
